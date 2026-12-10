@@ -48,6 +48,7 @@ export class ZombieHorde {
     const dx = v.x - zb.x, dz = v.z - zb.z, dist = Math.hypot(dx, dz);
     if (dist > Z.attackRange * zb.def.scale + Z.reachGrace || Math.abs(v.y - zb.y) > 1.3) return;   // dodged
     events.push({ t: 'hurt', pid: v.id, dmg: zb.def.dmg, dx: dx / (dist || 1), dz: dz / (dist || 1), zid: zb.id });
+    zb.recover = zb.def.body ? Z.animalRecover : Z.recover;     // one hit, then a pause
   }
 
   /** players: [{ id, x, y, z, state }]. Pushes 'hurt' events into events. */
@@ -59,6 +60,7 @@ export class ZombieHorde {
       zb.swing = Math.max(0, zb.swing - dt);
       const tgt = this.#nearest(zb, targets);
       if (!tgt) { zb.moving = 0; this.#move(zb, 0, 0, dt); continue; }
+      if (zb.recover > 0) { this.#recover(zb, tgt, dt); continue; }
 
       const dx = tgt.x - zb.x, dz = tgt.z - zb.z;
       const dist = Math.hypot(dx, dz);
@@ -122,6 +124,20 @@ export class ZombieHorde {
     }
   }
 
+  /** Just hit someone: humans stand and stagger, animals back off a few steps. */
+  #recover(zb, tgt, dt) {
+    zb.recover -= dt;
+    let mx = 0, mz = 0;
+    if (zb.def.body && zb.recover > 0.6) {
+      const ax = zb.x - tgt.x, az = zb.z - tgt.z, l = Math.hypot(ax, az) || 1;
+      const back = zb.def.speed * 0.45 * dt;
+      mx = (ax / l) * back; mz = (az / l) * back;
+      zb.yaw += angleDiff(zb.yaw, Math.atan2(-ax, -az)) * Math.min(1, dt * 6);   // keeps facing you
+    }
+    const moved = this.#move(zb, mx, mz, dt);
+    zb.moving = moved / Math.max(dt, 1e-4);
+  }
+
   #nearest(zb, targets) {
     let best = null, bd = Infinity;
     for (const p of targets) {
@@ -132,7 +148,11 @@ export class ZombieHorde {
   }
 
   /** Direct line if visible, otherwise the next waypoint toward the target. */
-  #plan(zb, tgt) { return this.nav.next(zb.x, Math.max(0, zb.y - CAPSULE_CENTER * zb.def.scale), zb.z, tgt.x, feetOf(tgt.y), tgt.z); }
+  #plan(zb, tgt) {
+    const g = this.nav.next(zb.x, Math.max(0, zb.y - CAPSULE_CENTER * zb.def.scale), zb.z, tgt.x, feetOf(tgt.y), tgt.z);
+    // The graph handed back the spot we're already on (target's nearest waypoint is ours): head straight for them.
+    return g && Math.hypot(g.x - zb.x, g.z - zb.z) < 1.5 ? null : g;
+  }
 
   #move(zb, dx, dz, dt) {
     const res = this.phys.moveCharacter(zb.body, zb.collider, dx, -4 * dt, dz, GROUPS.zombie);

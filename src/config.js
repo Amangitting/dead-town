@@ -20,6 +20,10 @@ export const CFG = {
     // The swing is shown first; it only hurts if you're still in reach when it lands. This is what
     // keeps hits fair for players whose screen is a bit behind (slow network / relay).
     windup: 0.45, reachGrace: 0.25,
+    // After a hit lands the zombie pauses (animals back off) so you get a moment to get away.
+    recover: 1.4, animalRecover: 1.8,
+    // A player can only be bitten once in this time, however many zombies are on them.
+    hitGrace: 0.6,
     maxAlive: 40, separation: 0.9,
   },
   ZOMBIE_TYPES: {
@@ -28,9 +32,9 @@ export const CFG = {
     brute: { hp: 420, speed: 2.0, dmg: 30, scale: 1.35 },
     // Animals (append only: the index is sent over the network). body: which model draws it.
     // cd: time between bites; lunge: speed boost when close; zig: weaves side to side.
-    dog: { hp: 55, speed: 6.2, dmg: 8, scale: 0.55, body: 'dog', cd: 0.8 },
+    dog: { hp: 55, speed: 5.4, dmg: 8, scale: 0.55, body: 'dog', cd: 0.8 },
     spider: { hp: 70, speed: 3.2, dmg: 11, scale: 0.5, body: 'spider', lunge: 2.2 },
-    cat: { hp: 28, speed: 5.6, dmg: 5, scale: 0.4, body: 'cat', cd: 0.6, zig: true },
+    cat: { hp: 28, speed: 5.0, dmg: 5, scale: 0.4, body: 'cat', cd: 0.6, zig: true },
   },
 
 

@@ -277,7 +277,13 @@ export class HostGame {
     const zEvents = [];
     this.zombies.update(dt, [...this.players.values()], zEvents);
     for (const ev of zEvents) {
-      if (ev.t === 'hurt') this.#hurt(ev.pid, ev.dmg, ev.dx, ev.dz, 5);
+      if (ev.t === 'hurt') {
+        const p = this.players.get(ev.pid);
+        const since = this.time - (p?.zHitAt ?? -9);   // (negative after a restart: ignore)
+        if (p && since >= 0 && since < CFG.ZOMBIE.hitGrace) continue;   // one bite at a time
+        if (p) p.zHitAt = this.time;
+        this.#hurt(ev.pid, ev.dmg, ev.dx, ev.dz, 5);
+      }
       else this.events.push(ev);
     }
     this.doors.update(dt);
