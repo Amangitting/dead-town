@@ -18,7 +18,7 @@ let cached = null;
 /** Resolves to an iceServers list; never throws (falls back to STUN only). */
 export async function iceServers() {
   if (cached) return cached;
-  cached = STUN;
+  cached = CFG.TURN?.username ? [...STUN, { ...CFG.TURN }] : STUN;
   const url = CFG.TURN_CREDENTIALS_URL;
   if (!url) return cached;
   try {
@@ -27,9 +27,9 @@ export async function iceServers() {
     const res = await fetch(url, { signal: ctl.signal });
     clearTimeout(t);
     const list = await res.json();
-    if (Array.isArray(list) && list.length) cached = [...STUN, ...list];
+    if (Array.isArray(list) && list.length) cached = [...cached, ...list];
   } catch { /* relay unavailable: STUN only */ }
   return cached;
 }
 
-export const hasRelay = () => !!CFG.TURN_CREDENTIALS_URL;
+export const hasRelay = () => !!(CFG.TURN?.username || CFG.TURN_CREDENTIALS_URL);

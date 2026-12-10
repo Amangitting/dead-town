@@ -50,4 +50,12 @@ export const CFG = {
   BUILD: 3,
   // Relay for phones on mobile data / strict routers (see net/iceServers.js). Empty = STUN only.
   TURN_CREDENTIALS_URL: '',
+  // Metered relay (free trial, 500 MB/month, no card: it stops when the quota is used, never bills).
+  // Only used when phones can't connect directly (different networks).
+  TURN: {
+    urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp',
+      'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'],
+    username: '807792c50295600a68886d14',
+    credential: 'jDQtCLl3YgERwKra',
+  },
 };

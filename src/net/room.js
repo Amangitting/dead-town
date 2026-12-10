@@ -151,6 +151,8 @@ export class Room extends Emitter {
 
 async function openPeer(id) {
   const opts = { debug: 1, config: { iceServers: await iceServers() } };
+  // ?relay=1 forces every connection through the relay (to test "different networks" from one PC).
+  if (new URLSearchParams(location.search).has('relay')) opts.config.iceTransportPolicy = 'relay';
   return new Promise((resolve, reject) => {
     if (typeof Peer === 'undefined') { reject(new Error('Networking library failed to load.')); return; }
     const peer = id ? new Peer(id, opts) : new Peer(opts);
