@@ -187,6 +187,14 @@ html.touch #notes-count { left: auto; right: 210px; bottom: 6px; font-size: 11px
 .b-tool { right: 154px; bottom: 252px; background: rgba(245,194,107,.45); }
 .b-tool[hidden] { display: none; }
 
+/* ---------- dead: spectating ---------- */
+#dead-panel { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 8; pointer-events: auto; text-align: center;
+  background: rgba(20,8,8,.82); border: 1px solid #7a2a2a; border-radius: 12px; padding: 10px 16px; max-width: min(520px, 90vw); }
+#dead-panel[hidden] { display: none; }
+#dead-panel b { color: #ff6a5a; font-size: 17px; }
+#dead-panel p { margin: 4px 0 8px; font-size: 13px; opacity: .9; }
+#dead-leave { border: 0; border-radius: 8px; padding: 9px 18px; font-weight: 700; color: #fff; background: #8a2a2a; cursor: pointer; }
+
 /* ---------- control layout editor ---------- */
 .b-layout { left: 160px; top: 8px; width: 36px; height: 36px; font-size: 16px; }
 #touch.editing { background: rgba(0,0,0,.35); }

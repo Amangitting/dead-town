@@ -31,6 +31,7 @@ import { ITEMS } from '../sim/items.js';
 import { MISSIONS } from '../sim/missions.js';
 import { LobbyStage } from '../render/lobbyStage.js';
 import { ResultsView } from '../ui/resultsView.js';
+import { DeathPanel } from '../ui/deathPanel.js';
 
 const P = CFG.PLAYER;
 const AIM_ASSIST = 0.07;     // radians (~4°), touch only
@@ -56,7 +57,8 @@ export class GameController {
     });
     this.job = null;
     this.stage = new LobbyStage();
-    this.results = new ResultsView(() => this.session.toLobby());
+    this.results = new ResultsView(() => this.session.toLobby(), () => this.onLeave?.());
+    this.deathPanel = new DeathPanel(() => this.onLeave?.());
     this.street = buildLevelView(renderer.scene, level);
     this.views = new EntityViews(renderer.scene, renderer.camera);
     this.effects = new Effects(renderer.scene);
@@ -344,12 +346,15 @@ export class GameController {
     const ms = this.view.game?.ms;
     this.missionView.update(this.mode === 'game' ? ms : null, now);
 
+    if (this.mode !== 'game' || p.state !== 'dead') this.deathPanel.update(null);
     if (this.mode !== 'game') {
       this.rig.orbit(now);
       r.followShadows(0, 0);
     } else if (p.state === 'dead') {
       const mate = players.find((o) => o.state !== 'dead' && o.id !== this.localId) || players[0];
       if (mate) this.rig.spectate(mate, now);
+      if (!this.input.touch && this.input.locked) document.exitPointerLock?.();   // free the mouse for Leave
+      this.deathPanel.update(mate && mate.id !== this.localId && mate.state !== 'dead' ? this.name(mate.id) : '');
       r.followShadows(mate?.x ?? 0, mate?.z ?? 0);
     } else {
       const eye = { x: d.x, y: eyeD, z: d.z };

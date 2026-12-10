@@ -3,6 +3,7 @@
  * from game state and blends between them. Same update() inputs as the block humanoid.
  */
 import * as THREE from 'three';
+import { StancePose } from './stancePose.js';
 import { Assets } from './assets.js';
 import { RifleRig } from './rifleRig.js';
 
@@ -99,6 +100,7 @@ export class AnimatedCharacter {
     // Generous culling spheres (animations move limbs outside the bind pose), so off-screen people aren't drawn.
     model.traverse((o) => { if (o.isSkinnedMesh) { o.computeBoundingSphere(); o.boundingSphere.radius *= 1.6; } });
     this.mixer.update(Math.random());       // so a crowd doesn't move in lockstep
+    this.stances = new StancePose(model, this.pose);
   }
 
   play(key, timeScale = 1) {
@@ -116,20 +118,17 @@ export class AnimatedCharacter {
    * opts like animateHumanoid: { speed, dt, swing, state, stance (0 stand | 1 crouch | 2 prone), emote, carry, zombie }
    * Runs the mixer at a lower rate when far from the camera (far: true).
    */
-  update({ speed = 0, dt = 0.016, swing = 0, state = 'alive', stance = 0, emote = false, carry = false, far = false, pitch = 0, hands = 1, reload = 0 }) {
-    this.pose.rotation.set(0, 0, 0);
-    this.pose.position.set(0, 0, 0);
-    this.pose.scale.set(1, 1, 1);
-    if (state === 'down' || state === 'dead') this.play('death');
+  update({ speed = 0, dt = 0.016, swing = 0, state = 'alive', stance = 0, emote = false, carry = false, carried = false, far = false, pitch = 0, hands = 1, reload = 0 }) {
+    // Which body pose goes on top of the clip (see StancePose). Knocked down = kneeling, not the death fall.
+    const body = state === 'dead' ? 'stand' : carried ? 'carried' : state === 'down' ? 'down'
+      : swing || emote ? 'stand' : stance === 2 ? 'prone' : stance === 1 ? 'crouch' : 'stand';
+    if (state === 'dead' || (state === 'down' && !this.stances.ok)) this.play('death');
+    else if (state === 'down' || carried) this.play('idle');
     else if (swing) this.play('attack', 1.2);
     else if (emote) this.play('cheer');
-    else if (stance === 2) {                // prone: lie face down and creep
-      this.pose.rotation.x = -Math.PI / 2;
-      this.pose.position.set(0, 0.25, 0.8);
-      this.play(this.actions.crawl ? 'crawl' : speed > 0.2 ? 'walk' : 'idle', 0.6);
-    } else {
-      if (stance === 1) this.pose.scale.set(1, 0.7, 1);   // crouch: lower and squat
-      const gait = this.#gait(speed, dt);
+    else if (stance === 2) this.play('idle');
+    else {
+      const gait = this.#gait(speed * (stance === 1 ? 1.6 : 1), dt);   // crouch-walk still steps
       if (carry && gait === 'idle') this.play('pickup');
       else if (gait === 'idle') this.play('idle');
       else if (gait === 'walk') this.play('walk', clamp(this.spd / 1.8, 0.75, 1.35));
@@ -138,6 +137,9 @@ export class AnimatedCharacter {
     this.skip = far ? (this.skip || 0) + 1 : 0;
     if (far && this.skip % 3) { this.acc = (this.acc || 0) + dt; return; }
     this.mixer.update(dt + (this.acc || 0));
+    this.pose.rotation.set(0, 0, 0);
+    this.pose.position.set(0, 0, 0);
+    this.stances.apply(body, speed, dt + (this.acc || 0));
     this.acc = 0;
     if (this.rifle) {
       this.rifle.update(dt, pitch, rifleMode({ state, stance, emote, carry, swing, hands, reload, run: this.gaitNow === 'run' }), reload);

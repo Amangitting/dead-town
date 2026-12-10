@@ -71,6 +71,7 @@ function launch(session, world, voice) {
   const controller = new GameController({ renderer, input, hud, session, ...world, voice, sfx, touch });
   const clock = new FixedClock(CFG.TICK_HZ, (dt) => controller.simTick(dt));
   app = { session, controller, voice, clock };
+  controller.onLeave = () => { session.close?.(); location.href = location.pathname; };   // back to the start screen
   window.DT = app;   // debug hook
 
   const refreshRoster = () => {

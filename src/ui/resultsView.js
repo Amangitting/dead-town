@@ -9,9 +9,10 @@ const $ = (id) => document.getElementById(id);
 
 export class ResultsView {
   /** onLobby(): host pressed Back to lobby. */
-  constructor(onLobby) {
+  constructor(onLobby, onLeave) {
     this.root = $('results');
     $('res-lobby').onclick = () => onLobby();
+    $('res-leave').onclick = () => onLeave?.();
   }
 
   get open() { return !this.root.hidden; }
