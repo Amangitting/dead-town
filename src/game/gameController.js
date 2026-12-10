@@ -368,7 +368,7 @@ export class GameController {
     if (this.mode === 'game') {
       const speaking = this.voice?.speaking() ?? new Map();
       this.hud.update(dt, {
-        me: players.find((o) => o.id === this.localId), gun: this.loadout.current, reloading: this.loadout.reloading > 0,
+        me: players.find((o) => o.id === this.localId), gun: this.loadout.current, reloading: this.loadout.reloading > 0, ping: this.session.ping,
         game: this.view.game, prompt: this.prompt, players, names: this.session.names, speaking, localId: this.localId,
         mic: this.#micStatus(speaking),
       });

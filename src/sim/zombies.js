@@ -37,6 +37,19 @@ export class ZombieHorde {
     return id;
   }
 
+  /** A started swing hits when the wind-up ends, only if the victim is still within reach. */
+  #landSwing(zb, targets, dt, events) {
+    if (!zb.windup) return;
+    zb.windup = Math.max(0, zb.windup - dt);
+    if (zb.windup > 0) return;
+    const v = targets.find((p) => p.id === zb.victim);
+    zb.victim = null;
+    if (!v) return;
+    const dx = v.x - zb.x, dz = v.z - zb.z, dist = Math.hypot(dx, dz);
+    if (dist > Z.attackRange * zb.def.scale + Z.reachGrace || Math.abs(v.y - zb.y) > 1.3) return;   // dodged
+    events.push({ t: 'hurt', pid: v.id, dmg: zb.def.dmg, dx: dx / (dist || 1), dz: dz / (dist || 1), zid: zb.id });
+  }
+
   /** players: [{ id, x, y, z, state }]. Pushes 'hurt' events into events. */
   update(dt, players, events) {
     const targets = players.filter((p) => p.state === 'alive' || p.state === 'down');
@@ -52,13 +65,16 @@ export class ZombieHorde {
         zb.yaw = Math.atan2(dx, dz);
         zb.moving = 0;
         this.#move(zb, 0, 0, dt);
-        if (zb.attackT <= 0) {
+        if (zb.attackT <= 0 && !zb.windup) {           // start swinging (everyone sees it before it lands)
           zb.attackT = Z.attackCooldown;
-          zb.swing = 0.5;
-          events.push({ t: 'hurt', pid: tgt.id, dmg: zb.def.dmg, dx: dx / (dist || 1), dz: dz / (dist || 1), zid: zb.id });
+          zb.swing = Z.windup + 0.3;
+          zb.windup = Z.windup;
+          zb.victim = tgt.id;
         }
+        this.#landSwing(zb, targets, dt, events);
         continue;
       }
+      this.#landSwing(zb, targets, dt, events);
 
       zb.think -= dt;
       if (zb.think <= 0) { zb.think = 0.5 + this.rng.next() * 0.3; zb.goal = this.#plan(zb, tgt); }

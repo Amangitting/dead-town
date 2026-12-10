@@ -61,6 +61,7 @@ export class HostSession extends Emitter {
       case 'act': this.game.survival.request(from, msg); break;
       case 'ready': if (this.game.setReady(from, msg.on)) this.#broadcastRoster(); break;
       case 'door': this.game.toggleDoor(from, msg.id); break;
+      case 'ping': this.room.send(from, { t: 'pong', c: msg.c }); break;
       case 'throw': this.game.throwHeld(from, msg.d, msg.pw); break;
       default: break;
     }

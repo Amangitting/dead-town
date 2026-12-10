@@ -112,6 +112,10 @@ export class HUD {
 
     const me = s.me;
     $('hp-fill').style.width = `${Math.max(0, me?.hp ?? 0)}%`;
+    // Connection to the host (clients only): green-ish under 150 ms, warns above.
+    const ping = Math.round(Number(s.ping) || 0), pe = $('ping');
+    pe.hidden = !ping;
+    if (ping) { pe.textContent = `Ping ${ping} ms${ping > 250 ? ' · laggy connection' : ''}`; pe.classList.toggle('bad', ping > 250); }
     const boost = Math.max(0, Math.min(100, Number(me?.boost) || 0));
     $('boost-fill').style.width = `${boost}%`;
     $('boost-fill').parentElement.classList.toggle('empty', boost <= 0);

@@ -69,6 +69,7 @@ export class ClientSession extends Emitter {
       case 'begin': this.phase = 'playing'; this.emit('started'); break;
       case 'lobby': this.phase = 'lobby'; this.emit('lobby'); break;
       case 'inv': this.inv = msg.i; break;
+      case 'pong': if (Number.isFinite(msg.c)) { const rtt = performance.now() - msg.c; this.ping = this.ping ? this.ping * 0.7 + rtt * 0.3 : rtt; } break;
       case 'snap':
         if (!this.phys) return;
         this.buffer.push(msg.s);
@@ -96,6 +97,8 @@ export class ClientSession extends Emitter {
   get propSet() { return this.props; }
 
   tick(dt) {
+    this.pingT = (this.pingT || 0) + dt;
+    if (this.pingT >= 2) { this.pingT = 0; this.room.sendToHost({ t: 'ping', c: performance.now() }); }   // round trip, for the HUD
     this.poseT += dt;
     if (this.poseT >= 1 / CFG.NET_HZ && this.pendingPose) {
       this.poseT = 0;

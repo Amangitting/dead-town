@@ -17,6 +17,9 @@ export const CFG = {
   ZOMBIE: {
     radius: 0.35, halfHeight: 0.55,
     attackRange: 1.4, attackCooldown: 1.1,
+    // The swing is shown first; it only hurts if you're still in reach when it lands. This is what
+    // keeps hits fair for players whose screen is a bit behind (slow network / relay).
+    windup: 0.45, reachGrace: 0.25,
     maxAlive: 40, separation: 0.9,
   },
   ZOMBIE_TYPES: {
