@@ -20,8 +20,13 @@ export const CFG = {
     // The swing is shown first; it only hurts if you're still in reach when it lands. This is what
     // keeps hits fair for players whose screen is a bit behind (slow network / relay).
     windup: 0.45, reachGrace: 0.25,
-    // After a hit lands the zombie pauses (animals back off) so you get a moment to get away.
-    recover: 1.4, animalRecover: 1.8,
+    // After attacking, a zombie stays where it is for a while, then comes after you again.
+    recover: 2.0, animalRecover: 2.0,
+    // How hard a zombie hit nudges you (bombs use their own, bigger push).
+    hitPush: 1.2,
+    // Zombies never stand closer than this to a player (centre to centre, x their size), so they
+    // can't shove you around by leaning into you.
+    personalSpace: 1.0,
     // A player can only be bitten once in this time, however many zombies are on them.
     hitGrace: 0.6,
     maxAlive: 40, separation: 0.9,

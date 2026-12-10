@@ -282,7 +282,7 @@ export class HostGame {
         const since = this.time - (p?.zHitAt ?? -9);   // (negative after a restart: ignore)
         if (p && since >= 0 && since < CFG.ZOMBIE.hitGrace) continue;   // one bite at a time
         if (p) p.zHitAt = this.time;
-        this.#hurt(ev.pid, ev.dmg, ev.dx, ev.dz, 5);
+        this.#hurt(ev.pid, ev.dmg, ev.dx, ev.dz, CFG.ZOMBIE.hitPush);
       }
       else this.events.push(ev);
     }

@@ -67,7 +67,7 @@ export class ZombieHorde {
       if (dist < Z.attackRange * zb.def.scale + 0.1 && Math.abs(tgt.y - zb.y) < 1.3) {
         zb.yaw = Math.atan2(dx, dz);
         zb.moving = 0;
-        this.#move(zb, 0, 0, dt);
+        this.#keepSpace(zb, tgt, dt);
         if (zb.attackT <= 0 && !zb.windup) {           // start swinging (everyone sees it before it lands)
           zb.attackT = zb.def.cd ?? Z.attackCooldown;
           zb.swing = Z.windup + 0.3;
@@ -75,6 +75,7 @@ export class ZombieHorde {
           zb.victim = tgt.id;
         }
         this.#landSwing(zb, targets, dt, events);
+        if (!zb.windup && zb.victim === null && zb.attackT > 0 && !zb.recover) zb.recover = zb.def.body ? Z.animalRecover : Z.recover;   // missed: still hold
         continue;
       }
       this.#landSwing(zb, targets, dt, events);
@@ -124,18 +125,20 @@ export class ZombieHorde {
     }
   }
 
-  /** Just hit someone: humans stand and stagger, animals back off a few steps. */
+  /** Just attacked: stays on its spot (only turning to watch you), then comes after you again. */
   #recover(zb, tgt, dt) {
     zb.recover -= dt;
-    let mx = 0, mz = 0;
-    if (zb.def.body && zb.recover > 0.6) {
-      const ax = zb.x - tgt.x, az = zb.z - tgt.z, l = Math.hypot(ax, az) || 1;
-      const back = zb.def.speed * 0.45 * dt;
-      mx = (ax / l) * back; mz = (az / l) * back;
-      zb.yaw += angleDiff(zb.yaw, Math.atan2(-ax, -az)) * Math.min(1, dt * 6);   // keeps facing you
-    }
-    const moved = this.#move(zb, mx, mz, dt);
-    zb.moving = moved / Math.max(dt, 1e-4);
+    zb.yaw += angleDiff(zb.yaw, Math.atan2(tgt.x - zb.x, tgt.z - zb.z)) * Math.min(1, dt * 4);
+    this.#keepSpace(zb, tgt, dt);
+    zb.moving = 0;
+  }
+
+  /** Stand still, but if pressed up against the player, step back off them (never push them). */
+  #keepSpace(zb, tgt, dt) {
+    const ax = zb.x - tgt.x, az = zb.z - tgt.z, d = Math.hypot(ax, az) || 1e-3;
+    const gap = Z.personalSpace * Math.max(0.6, zb.def.scale);
+    const back = d < gap ? Math.min(gap - d, 3 * dt) : 0;
+    this.#move(zb, (ax / d) * back, (az / d) * back, dt);
   }
 
   #nearest(zb, targets) {
