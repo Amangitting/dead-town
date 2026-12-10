@@ -8,11 +8,26 @@ export class Loadout {
     this.currentKey = 'rifle';
     this.cooldown = 0;
     this.reloading = 0;
+    this.holstered = false;          // gun slung on the back: faster, can't shoot
+  }
+
+  /** 0 on back, 1 rifle, 2 pistol (matches pose.w). */
+  get inHand() { return this.holstered ? 0 : this.currentKey === 'rifle' ? 1 : 2; }
+
+  /** Reload progress 0…1 while reloading, else 0. */
+  get reloadPct() { return this.reloading > 0 ? 1 - this.reloading / this.current.def.reload : 0; }
+
+  /** Put the gun on your back, or take it out again. */
+  toggleHolster() {
+    this.holstered = !this.holstered;
+    this.reloading = 0;
+    this.cooldown = 0.35;
   }
 
   get current() { return this.guns[this.currentKey]; }
 
   switchTo(key) {
+    if (this.holstered && this.guns[key]) { this.holstered = false; this.cooldown = 0.35; }
     if (!this.guns[key] || key === this.currentKey) return;
     this.currentKey = key;
     this.reloading = 0;
@@ -31,6 +46,7 @@ export class Loadout {
   tryFire(held, pressed) {
     const g = this.current;
     if (!(g.def.auto ? held : pressed)) return false;
+    if (this.holstered) { if (pressed) this.toggleHolster(); return false; }   // fire draws the gun
     if (this.cooldown > 0 || this.reloading > 0) return false;
     if (g.mag <= 0) { this.reload(); return false; }
     g.mag -= 1;
@@ -41,6 +57,7 @@ export class Loadout {
 
   reload() {
     const g = this.current;
+    if (this.holstered) return;
     if (this.reloading > 0 || g.mag >= g.def.mag || g.reserve <= 0) return;
     this.reloading = g.def.reload;
   }

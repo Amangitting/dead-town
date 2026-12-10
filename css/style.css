@@ -90,6 +90,8 @@ html.touch, html.touch body { touch-action: none; overscroll-behavior: none; }
 .b-prone { right: 16px; bottom: 34px; }
 .b-reload { right: 146px; bottom: 112px; }
 .b-swap { right: 150px; bottom: 182px; font-size: 18px; }
+.b-holster { right: 212px; bottom: 112px; font-size: 20px; }
+.b-holster.slung { background: rgba(47,191,113,.5); }
 .b-grab { right: 86px; bottom: 226px; }
 .b-use { right: 18px; bottom: 226px; font-size: 13px; font-weight: 800; }
 .b-emote { right: 18px; top: 62px; width: 42px; height: 42px; font-size: 18px; }

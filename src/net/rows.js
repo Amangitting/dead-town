@@ -4,7 +4,7 @@ import { STATES } from '../sim/hostGame.js';
 import { ZOMBIE_TYPES } from '../sim/zombies.js';
 
 export function playerFromRow(r) {
-  return { id: r[0], slot: r[1], x: r[2], y: r[3], z: r[4], yaw: r[5], pitch: r[6], spd: r[7], hp: r[8], state: STATES[r[9]], revive: r[10], bleed: r[11], kills: r[12], st: r[13] || 0, em: r[14] || 0, e: r[15] || 0, cb: r[16] || null, reviver: r[17] || null, act: r[18] || 0 };
+  return { id: r[0], slot: r[1], x: r[2], y: r[3], z: r[4], yaw: r[5], pitch: r[6], spd: r[7], hp: r[8], state: STATES[r[9]], revive: r[10], bleed: r[11], kills: r[12], st: r[13] || 0, em: r[14] || 0, e: r[15] || 0, cb: r[16] || null, reviver: r[17] || null, act: r[18] || 0, w: r[19] ?? 1, rl: r[20] || 0 };
 }
 
 export function zombieFromRow(r) {
@@ -13,7 +13,7 @@ export function zombieFromRow(r) {
 
 /** Live host records -> the same shape. */
 export function playerView(p) {
-  return { id: p.id, slot: p.slot, x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, spd: p.spd, hp: p.hp, state: p.state, revive: p.revive / CFG.PLAYER.reviveTime, bleed: Math.ceil(p.bleed), kills: p.kills, st: p.st || 0, em: p.em || 0, e: p.e || 0, cb: p.cb || null, reviver: p.reviver || null, act: p.act || 0 };
+  return { id: p.id, slot: p.slot, x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, spd: p.spd, hp: p.hp, state: p.state, revive: p.revive / CFG.PLAYER.reviveTime, bleed: Math.ceil(p.bleed), kills: p.kills, st: p.st || 0, em: p.em || 0, e: p.e || 0, cb: p.cb || null, reviver: p.reviver || null, act: p.act || 0, w: p.w ?? 1, rl: p.rl || 0 };
 }
 
 export function zombieView(zb) {

@@ -1,8 +1,9 @@
 /**
  * Holds a rifle properly on top of any body animation: the gun sits at the right shoulder pointing
  * where the player aims (pitch), both hands are placed on it with two-bone IK, shots kick it back,
- * and sprinting lowers it to a "low ready" carry. Works in world space, so it doesn't care how the
- * model's bones are oriented. Rendering only.
+ * sprinting lowers it to a "low ready" carry, reloading tilts it while the left hand swaps the
+ * magazine, and when holstered it is slung across the back (arms move freely). Works in world space,
+ * so it doesn't care how the model's bones are oriented. Rendering only.
  */
 import * as THREE from 'three';
 
@@ -50,22 +51,30 @@ export class RifleRig {
       upR: find(/^upperarmr$|upper.?arm.?r$|r.?upper.?arm/i), loR: find(/^lowerarmr$|lower.?arm.?r$|fore.?arm.?r$/i), handR: find(/^palmr$|hand.?r$/i),
       upL: find(/^upperarml$|upper.?arm.?l$|l.?upper.?arm/i), loL: find(/^lowerarml$|lower.?arm.?l$|fore.?arm.?l$/i), handL: find(/^palml$|hand.?l$/i),
       shoulder: find(/^shoulderr$|shoulder.?r$|clavicle.?r/i),
+      chest: find(/^chest$|^torso$|spine.?2$|upper.?chest|^spine1?$/i),
     };
-    this.ok = Object.values(this.bones).every(Boolean);
+    const { chest, ...needed } = this.bones;
+    this.ok = Object.values(needed).every(Boolean);
     this.root = root;
     this.gun = gun;
     this.kick = 0;
     this.low = 0;                                       // 0 aiming … 1 sprint carry
+    this.mag = gun.getObjectByName('mag') || null;      // the magazine part (pulled out while reloading)
     if (this.ok) { gun.removeFromParent(); gun.scale.set(1, 1, 1); gun.rotation.set(0, 0, 0); root.add(gun); }
   }
 
   fire() { this.kick = 1; }
 
-  /** After the body animation: pitch in radians (+ = up), mode 'aim' | 'run' | 'off'. */
-  update(dt, pitch, mode) {
+  /**
+   * After the body animation: pitch in radians (+ = up), mode 'aim' | 'run' | 'reload' | 'back' | 'off',
+   * reload: progress 0…1 (mode 'reload').
+   */
+  update(dt, pitch, mode, reload = 0) {
     if (!this.ok) return;
     this.gun.visible = mode !== 'off';
+    if (this.mag) this.mag.visible = true;
     if (mode === 'off') return;
+    if (mode === 'back') { this.#sling(); return; }
     this.kick = Math.max(0, this.kick - dt * 9);
     this.low += ((mode === 'run' ? 1 : 0) - this.low) * Math.min(1, dt * 8);
     const { upR, loR, handR, upL, loL, handL, shoulder } = this.bones;
@@ -80,13 +89,40 @@ export class RifleRig {
     this.gun.position.copy(grip);
     this.gun.rotation.set(aimPitch, Math.PI + this.low * 0.5, this.low * 0.35);
 
+    // Reloading: tip the rifle over and down, left hand goes mag well → belt pouch → back.
+    let leftLocal = null;
+    if (mode === 'reload') {
+      const tip = Math.sin(Math.min(1, reload / 0.15, (1 - reload) / 0.15) * Math.PI / 2);
+      this.gun.rotation.set(THREE.MathUtils.lerp(aimPitch, -0.35, tip), Math.PI, 0.7 * tip);
+      this.gun.position.y -= 0.08 * tip;
+      const fwdR = new THREE.Vector3(0, 0, 1).applyEuler(this.gun.rotation);
+      const well = this.gun.position.clone().addScaledVector(fwdR, 0.12).add(new THREE.Vector3(0, -0.1, 0));
+      const pouch = new THREE.Vector3(-Math.sign(sh.x || 1) * 0.12, sh.y - 0.55, sh.z - 0.12);
+      const away = reload > 0.2 && reload < 0.7;            // hand off the gun
+      const k = away ? Math.sin(((reload - 0.2) / 0.5) * Math.PI) : 0;
+      leftLocal = well.clone().lerp(pouch, k);
+      if (this.mag) this.mag.visible = !(reload > 0.25 && reload < 0.6);   // old mag out, new mag in
+    }
+
     // Hands: right on the grip, left under the barrel.
     const fwd = new THREE.Vector3(0, 0, 1).applyEuler(this.gun.rotation);
-    const right = root.localToWorld(grip.clone().addScaledVector(fwd, -0.02).add(new THREE.Vector3(0, -0.04, 0)));
-    const left = root.localToWorld(grip.clone().addScaledVector(fwd, 0.26).add(new THREE.Vector3(0, -0.04, 0)));
+    const gp = this.gun.position;
+    const right = root.localToWorld(gp.clone().addScaledVector(fwd, -0.02).add(new THREE.Vector3(0, -0.04, 0)));
+    const left = root.localToWorld(leftLocal || gp.clone().addScaledVector(fwd, 0.26).add(new THREE.Vector3(0, -0.04, 0)));
     const out = (side) => root.localToWorld(new THREE.Vector3(side * 0.55, sh.y - 0.55, sh.z + 0.25));
     reach(upR, loR, handR, right, out(Math.sign(sh.x) || 1));
     reach(upL, loL, handL, left, out(-(Math.sign(sh.x) || 1)));
   }
-}
 
+  /** Holstered: the rifle hangs diagonally across the back, muzzle up over the left shoulder. */
+  #sling() {
+    const { shoulder, chest } = this.bones;
+    this.root.updateMatrixWorld(true);
+    (chest || shoulder).getWorldPosition(v1);
+    const c = this.root.worldToLocal(v1.clone());
+    shoulder.getWorldPosition(v2);
+    const sh = this.root.worldToLocal(v2.clone());
+    this.gun.position.set(0, (chest ? c.y + 0.02 : sh.y - 0.25), (chest ? c.z : sh.z) + 0.2);
+    this.gun.rotation.set(-Math.PI / 2 + 0.12, 0, -Math.sign(sh.x || 1) * 0.95);
+  }
+}

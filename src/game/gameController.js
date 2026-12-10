@@ -148,6 +148,9 @@ export class GameController {
     if (inp.weapon2) this.loadout.switchTo('pistol');
     if (inp.swap) this.loadout.switchTo(this.loadout.currentKey === 'rifle' ? 'pistol' : 'rifle');
     if (inp.reload) this.loadout.reload();
+    if (inp.holster) { this.loadout.toggleHolster(); this.hud.message(this.loadout.holstered ? 'Gun on your back: you run faster' : 'Gun out', 1.2); }
+    pl.hands = this.loadout.inHand;
+    this.touch?.setSlung?.(this.loadout.holstered);
 
     if (live && pl.state === 'alive' && !ended) {
       if (inp.crouch && !pl.toggleStance('crouch')) this.hud.message('No room to stand up here', 1);
@@ -179,7 +182,7 @@ export class GameController {
       else if (!held && !this.fireLock && this.loadout.tryFire(inp.fireHeld, inp.firePressed)) this.#shoot();
     }
 
-    this.session.sendPose(pl.pose(live && inp.use));
+    this.session.sendPose(pl.pose(live && inp.use, { w: this.loadout.inHand, rl: Math.round(this.loadout.reloadPct * 100) / 100 }));
     this.session.tick(dt);
     this.view = this.session.view();
     this.session.syncMirrors(this.view, dt);
@@ -286,7 +289,7 @@ export class GameController {
     const feetD = d.y - (p.pos.y - p.feetY), eyeD = d.y + (p.eyeY - p.pos.y);
     this.drawn = { x: d.x, z: d.z, feet: feetD };
     const players = this.view.players.map((v) => (v.id === this.localId
-      ? { ...v, x: d.x, y: d.y, z: d.z, feet: feetD, yaw: p.yaw, pitch: p.pitch, spd: p.speed, st: ['stand', 'crouch', 'prone'].indexOf(p.stance), em: p.emoteT > 0 ? 1 : 0 }
+      ? { ...v, x: d.x, y: d.y, z: d.z, feet: feetD, yaw: p.yaw, pitch: p.pitch, spd: p.speed, st: ['stand', 'crouch', 'prone'].indexOf(p.stance), em: p.emoteT > 0 ? 1 : 0, w: this.loadout.inHand, rl: this.loadout.reloadPct }
       : v));
     for (let i = 0; i < players.length; i++) {
       const o = players[i];

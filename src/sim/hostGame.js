@@ -47,7 +47,7 @@ export class HostGame {
   addPlayer(id, name, { local = false, bot = false } = {}) {
     const slot = this.#freeSlot();
     const sp = this.level.playerSpawns[slot];
-    const p = { id, name, slot, x: sp.x, y: CAPSULE_CENTER, z: sp.z, yaw: 0, pitch: 0, spd: 0, e: 0, st: 0, em: 0, hp: P.maxHp, state: 'alive', bleed: 0, revive: 0, kills: 0, bot, cb: null };
+    const p = { id, name, slot, x: sp.x, y: CAPSULE_CENTER, z: sp.z, yaw: 0, pitch: 0, spd: 0, e: 0, st: 0, em: 0, w: 1, rl: 0, hp: P.maxHp, state: 'alive', bleed: 0, revive: 0, kills: 0, bot, cb: null };
     this.players.set(id, p);
     if (local) this.localId = id;
     if (bot) this.bots.set(id, new Bot(this.phys, this.rng, p));
@@ -82,7 +82,7 @@ export class HostGame {
     const p = this.players.get(id);
     if (!p) return;
     if (p.cb) { p.e = 0; return; }   // being carried: the carrier decides where you are
-    Object.assign(p, { x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, pitch: pose.pitch, spd: pose.spd, e: pose.e, st: pose.st || 0, em: pose.em || 0 });
+    Object.assign(p, { x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, pitch: pose.pitch, spd: pose.spd, e: pose.e, st: pose.st || 0, em: pose.em || 0, w: pose.w ?? 1, rl: pose.rl || 0 });
     if (id !== this.localId && !p.bot) this.remoteBodies.set(id, p.x, p.y, p.z);
   }
 
@@ -399,7 +399,7 @@ export class HostGame {
   snapshot(fullProps) {
     return {
       g: this.gameInfo(),
-      pl: [...this.players.values()].map((p) => [p.id, p.slot, r2(p.x), r2(p.y), r2(p.z), r2(p.yaw), r2(p.pitch), r2(p.spd), Math.round(p.hp), STATES.indexOf(p.state), r2(p.revive / P.reviveTime), Math.ceil(p.bleed), p.kills, p.st, p.em, p.e, p.cb || '', p.reviver || '', r2(this.survival.actPct(p.id))]),
+      pl: [...this.players.values()].map((p) => [p.id, p.slot, r2(p.x), r2(p.y), r2(p.z), r2(p.yaw), r2(p.pitch), r2(p.spd), Math.round(p.hp), STATES.indexOf(p.state), r2(p.revive / P.reviveTime), Math.ceil(p.bleed), p.kills, p.st, p.em, p.e, p.cb || '', p.reviver || '', r2(this.survival.actPct(p.id)), p.w ?? 1, r2(p.rl || 0)]),
       z: this.zombies.snapshot(),
       pr: this.props.snapshot(fullProps),
       lt: this.survival.lootSnapshot(fullProps),

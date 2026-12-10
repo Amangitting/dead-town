@@ -41,11 +41,11 @@ export class AnimatedCharacter {
     const gun = new THREE.Group();
     const dark = new THREE.MeshStandardMaterial({ color: '#1d1f22', roughness: 0.5, metalness: 0.6 });
     const wood = new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.8 });
-    const part = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; gun.add(o); };
+    const part = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; gun.add(o); return o; };
     part(0.06, 0.09, 0.5, dark, 0, 0, 0.1);          // body
     part(0.025, 0.025, 0.3, dark, 0, 0.02, 0.48);    // barrel
     part(0.05, 0.1, 0.2, wood, 0, -0.02, -0.25);     // stock
-    part(0.04, 0.14, 0.05, dark, 0, -0.1, 0.12);     // magazine
+    part(0.04, 0.14, 0.05, dark, 0, -0.1, 0.12).name = 'mag';   // magazine
     part(0.035, 0.03, 0.12, dark, 0, 0.065, 0.08);   // sight
     // Undo the bone's world scale so the gun keeps real size.
     this.root.updateMatrixWorld(true);
@@ -116,7 +116,7 @@ export class AnimatedCharacter {
    * opts like animateHumanoid: { speed, dt, swing, state, stance (0 stand | 1 crouch | 2 prone), emote, carry, zombie }
    * Runs the mixer at a lower rate when far from the camera (far: true).
    */
-  update({ speed = 0, dt = 0.016, swing = 0, state = 'alive', stance = 0, emote = false, carry = false, far = false, pitch = 0 }) {
+  update({ speed = 0, dt = 0.016, swing = 0, state = 'alive', stance = 0, emote = false, carry = false, far = false, pitch = 0, hands = 1, reload = 0 }) {
     this.pose.rotation.set(0, 0, 0);
     this.pose.position.set(0, 0, 0);
     this.pose.scale.set(1, 1, 1);
@@ -140,8 +140,7 @@ export class AnimatedCharacter {
     this.mixer.update(dt + (this.acc || 0));
     this.acc = 0;
     if (this.rifle) {
-      const busy = state !== 'alive' || emote || carry || stance === 2 || swing;
-      this.rifle.update(dt, pitch, busy ? 'off' : this.gaitNow === 'run' ? 'run' : 'aim');
+      this.rifle.update(dt, pitch, rifleMode({ state, stance, emote, carry, swing, hands, reload, run: this.gaitNow === 'run' }), reload);
     }
   }
 
@@ -166,3 +165,11 @@ export class AnimatedCharacter {
 }
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/** How the rifle is carried right now (see RifleRig.update). */
+function rifleMode({ state, stance, emote, carry, swing, hands, reload, run }) {
+  if (state !== 'alive' || stance === 2) return 'off';          // lying down: no gun drawn
+  if (hands === 0 || hands === 3 || emote || carry || swing) return 'back';
+  if (reload > 0) return 'reload';
+  return run ? 'run' : 'aim';
+}

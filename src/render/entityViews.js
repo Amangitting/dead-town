@@ -52,7 +52,7 @@ export class EntityViews {
       v.root.visible = p.state !== 'dead';
       v.root.position.set(p.x, p.feet ?? p.y - STANCE_CENTER[p.st || 0], p.z);
       v.root.rotation.y = p.yaw;
-      const pose = { speed: p.spd, dt, pitch: p.pitch, state: p.state, stance: p.st || 0, emote: !!p.em, carry: carriers.has(p.id) };
+      const pose = { speed: p.spd, dt, pitch: p.pitch, state: p.state, stance: p.st || 0, emote: !!p.em, carry: carriers.has(p.id), hands: p.w ?? 1, reload: p.rl || 0 };
       if (v.update) v.update(pose); else animateHumanoid(v, pose);
       v.label.position.y = p.st === 2 ? 0.9 : p.st === 1 ? 1.7 : 2.2;
       // Hide my own label, and labels right next to the camera (they would cover the screen).

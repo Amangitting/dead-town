@@ -3,7 +3,7 @@
  * touch controls on phones. The game reads consume() once per tick and never sees devices.
  */
 const PRESS_KEYS = {
-  KeyR: 'reload', Digit1: 'weapon1', Digit2: 'weapon2', KeyQ: 'swap', KeyC: 'crouch', KeyZ: 'prone',
+  KeyR: 'reload', KeyX: 'holster', Digit1: 'weapon1', Digit2: 'weapon2', KeyQ: 'swap', KeyC: 'crouch', KeyZ: 'prone',
   KeyG: 'interact', KeyF: 'interact', Tab: 'bag', KeyI: 'bag', KeyH: 'heal', KeyX: 'melee', KeyT: 'tool', KeyB: 'emote', KeyM: 'mute', Enter: 'restart', Space: 'jump',
 };
 
@@ -70,7 +70,7 @@ export class Input {
       yaw: this.yaw,
       pitch: this.pitch,
     };
-    for (const a of ['reload', 'weapon1', 'weapon2', 'swap', 'crouch', 'prone', 'interact', 'emote', 'mute', 'restart', 'bag', 'heal', 'melee', 'tool']) s[a] = p.has(a);
+    for (const a of ['reload', 'holster', 'weapon1', 'weapon2', 'swap', 'crouch', 'prone', 'interact', 'emote', 'mute', 'restart', 'bag', 'heal', 'melee', 'tool']) s[a] = p.has(a);
     p.clear();
     return s;
   }

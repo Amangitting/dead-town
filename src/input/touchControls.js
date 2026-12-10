@@ -14,6 +14,7 @@ const BUTTONS = [
   ['prone', '🛌', 'press', 'b-prone'],
   ['reload', '⟳', 'press', 'b-reload'],
   ['swap', '⇄', 'press', 'b-swap'],
+  ['holster', '🎽', 'press', 'b-holster'],
   ['interact', '✋', 'press', 'b-grab'],
   ['use', 'E', 'hold', 'b-use'],
   ['emote', '💃', 'press', 'b-emote'],
@@ -70,6 +71,12 @@ export class TouchControls {
     this.buttons['b-use'].textContent = use || 'E';
     this.buttons['b-grab'].textContent = interact || '✋';
     this.buttons['b-mic'].textContent = mic || '🎙';
+  }
+
+  /** Highlight the holster button while the gun is on your back. */
+  setSlung(on) {
+    const b = this.buttons['b-holster'];
+    if (b && b.classList.contains('slung') !== on) b.classList.toggle('slung', on);
   }
 
   setVisible(on) {

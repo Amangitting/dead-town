@@ -35,7 +35,8 @@ export class LocalPlayer {
     this.hp = P.maxHp;
     this.stance = 'stand';
     this.carrying = false;   // set by the game when holding an object
-    this.dragging = false;   // set by the game when pushing/pulling something big
+    this.dragging = false;
+    this.hands = 1;          // what's in hand (pose.w), set by the game: changes run speed   // set by the game when pushing/pulling something big
     this.emoteT = 0;
   }
 
@@ -86,6 +87,7 @@ export class LocalPlayer {
     let maxSpeed = down ? 0.9 : (input.sprint && this.stance === 'stand' && !this.carrying && !this.dragging ? P.sprint : P.walk) * st.speed;
     if (this.carrying) maxSpeed *= 0.75;
     if (this.dragging) maxSpeed *= 0.55;
+    maxSpeed *= P.handSpeed[this.hands] ?? 1;
     let mx = input.right, mz = -input.forward;            // local move: -z is forward
     const len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
@@ -149,8 +151,10 @@ export class LocalPlayer {
   }
 
   /** Pose sent to the host. */
-  pose(holdE) {
+  /** extra: { w: what's in hand, rl: reload progress } from the game. */
+  pose(holdE, extra = {}) {
     return {
+      w: extra.w ?? 1, rl: extra.rl ?? 0,
       x: r2(this.pos.x), y: r2(this.pos.y), z: r2(this.pos.z), yaw: r3(this.yaw), pitch: r3(this.pitch), spd: r2(this.speed),
       e: holdE ? 1 : 0, st: STANCE_IDS.indexOf(this.stance), em: this.emoteT > 0 ? 1 : 0,
     };
