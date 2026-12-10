@@ -8,7 +8,7 @@ export const CFG = {
   PLAYER: {
     radius: 0.35, halfHeight: 0.55, eye: 1.62,
     walk: 4.2, sprint: 6.8, jump: 5.6, gravity: 18,
-    maxHp: 100, bleedout: 60, downHitCost: 1, reviveTime: 5, reviveRange: 2.0, reviveHp: 40, carryRange: 2.2,
+    maxHp: 100, bleedout: 60, downHitCost: 1, lives: 5, respawnDelay: 6, aloneBleed: 10, reviveTime: 5, reviveRange: 2.0, reviveHp: 40, carryRange: 2.2,
     colors: ['#3d8bfd', '#f5a524', '#2fbf71', '#d44fd4'],
     // Speed multiplier by what's in your hands (pose.w): 0 gun on back, 1 rifle, 2 pistol, 3 throwable.
     handSpeed: [1.12, 1.0, 1.06, 1.08],
@@ -52,7 +52,7 @@ export const CFG = {
 
   ROOM_PREFIX: 'deadtown-v1-',
   // Bump when the town, loot or network format changes: players on an older copy are told to refresh.
-  BUILD: 5,
+  BUILD: 6,
   // Relay for phones on mobile data / strict routers (see net/iceServers.js). Empty = STUN only.
   TURN_CREDENTIALS_URL: '',
   // Metered relay (free trial, 500 MB/month, no card: it stops when the quota is used, never bills).

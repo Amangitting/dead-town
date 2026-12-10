@@ -50,7 +50,7 @@ export class SquadLobby extends Emitter {
   get visible() { return !this.root.hidden; }
 
   /** roster: [{ id, name, slot, bot, ready }]; anchors: [{ id, x, y }] from the stage. */
-  render(roster, anchors, speaking, localId, allReady) {
+  render(roster, anchors, speaking, localId, allReady, max = CFG.MAX_PLAYERS) {
     if (this.root.hidden) return;
     const at = new Map(anchors.map((a) => [a.id, a]));
     const seen = new Set();
@@ -93,7 +93,7 @@ export class SquadLobby extends Emitter {
       go.classList.toggle('is-ready', this.ready);
       $('squad-hint').textContent = this.ready ? 'Waiting for the host to start…' : 'Tap READY when you are set';
     }
-    $('squad-count').textContent = `${roster.length}/${CFG.MAX_PLAYERS || 4}`;
+    $('squad-count').textContent = `${roster.length}/${max || 4}`;
   }
 
   /** Phones: the share sheet (WhatsApp etc.). Else copy. Else show the link to copy by hand. */

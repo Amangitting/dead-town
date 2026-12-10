@@ -8,14 +8,16 @@ import { Emitter } from '../core/emitter.js';
 import { HostGame } from '../sim/hostGame.js';
 import { playerView, zombieView } from './rows.js';
 
+const SILENT_MS = 25000;           // no message for this long = gone (phones pause in the background)
+
 export class HostSession extends Emitter {
-  constructor({ phys, level, seed, room, name, bots = 0, maxZombies }) {
+  constructor({ phys, level, seed, room, name, bots = 0, maxZombies, maxPlayers = CFG.MAX_PLAYERS }) {
     super();
     this.isHost = true;
     this.phys = phys;
     this.seed = seed;
     this.room = room;
-    this.game = new HostGame(phys, level, seed, { maxZombies });
+    this.game = new HostGame(phys, level, seed, { maxZombies, maxPlayers });
     this.props = this.game.props;
     this.doors = this.game.doors;
     this.localId = room ? room.myId : 'me';
@@ -35,11 +37,14 @@ export class HostSession extends Emitter {
   }
 
   #wireRoom(room) {
-    room.on('message', (from, msg) => this.#onMessage(from, msg));
+    this.heard = new Map();          // peer id -> last time we got anything from them
+    room.on('join', (id) => this.heard.set(id, performance.now()));
+    room.on('message', (from, msg) => { this.heard.set(from, performance.now()); this.#onMessage(from, msg); });
     room.on('leave', (id) => {
       this.game.removePlayer(id);
       this.names.delete(id);
       this.sentInv?.delete(id);
+      this.heard?.delete(id);
       this.#broadcastRoster();
     });
     room.on('error', (e) => this.emit('error', e));
@@ -49,7 +54,7 @@ export class HostSession extends Emitter {
     switch (msg?.t) {
       case 'hello':
         if (this.game.players.has(from)) return;
-        if (this.game.full) { this.room.send(from, { t: 'full' }); setTimeout(() => this.room.kick(from), 300); return; }
+        if (this.game.full) { this.room.send(from, { t: 'full', max: this.game.maxPlayers }); setTimeout(() => this.room.kick(from), 300); return; }
         this.#admit(from, String(msg.name || 'Survivor').slice(0, 14), {});
         this.room.send(from, { t: 'welcome', id: from, seed: this.seed, lootSeed: this.game.lootSeed ?? null, build: CFG.BUILD, phase: this.game.phase, spawn: this.game.spawnOf(from) });
         this.#broadcastRoster();
@@ -62,6 +67,7 @@ export class HostSession extends Emitter {
       case 'act': this.game.survival.request(from, msg); break;
       case 'ready': if (this.game.setReady(from, msg.on)) this.#broadcastRoster(); break;
       case 'door': this.game.toggleDoor(from, msg.id); break;
+      case 'mark': this.game.setMark(from, msg.x, msg.z); break;
       case 'ping': this.room.send(from, { t: 'pong', c: msg.c }); break;
       case 'throw': this.game.throwHeld(from, msg.d, msg.pw); break;
       default: break;
@@ -70,11 +76,12 @@ export class HostSession extends Emitter {
 
   #broadcastRoster() {
     const roster = this.roster();
-    this.room?.broadcast({ t: 'roster', r: roster });
+    this.room?.broadcast({ t: 'roster', r: roster, max: this.game.maxPlayers });
     this.emit('roster', roster);
   }
 
   roster() { return this.game.roster(); }
+  get maxPlayers() { return this.game.maxPlayers; }
 
   start() {
     this.game.start();
@@ -102,6 +109,7 @@ export class HostSession extends Emitter {
   sendShot(shot) { this.game.applyShot(this.localId, shot); }
   sendGrab(propId) { this.game.grab(this.localId, propId); }
   sendDoor(id) { this.game.toggleDoor(this.localId, id); }
+  sendMark(x, z) { this.game.setMark(this.localId, x, z); }
   sendPickUp(id) { this.game.pickUpMate(this.localId, id); }
   sendAct(msg) { this.game.survival.request(this.localId, msg); }
   /** My backpack: { s: slots, i: [[type, count]…] }. */
@@ -112,6 +120,7 @@ export class HostSession extends Emitter {
   sendThrow(dir, power) { this.game.throwHeld(this.localId, dir, power); }
 
   tick(dt) {
+    this.#dropSilent(dt);
     this.game.tick(dt);
     const ev = this.game.takeEvents();
     this.localEvents.push(...ev);
@@ -163,4 +172,15 @@ export class HostSession extends Emitter {
   syncMirrors() {}
 
   close() { this.room?.close(); }
+
+  /** Players whose phone died or lost signal never say goodbye: drop anyone silent for 25 s. */
+  #dropSilent(dt) {
+    this.silentT = (this.silentT || 0) + dt;
+    if (!this.room || this.silentT < 1) return;
+    this.silentT = 0;
+    const now = performance.now();
+    for (const id of [...this.room.conns.keys()]) {
+      if (now - (this.heard.get(id) ?? now) > SILENT_MS) this.room.drop(id);
+    }
+  }
 }

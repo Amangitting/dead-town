@@ -85,6 +85,7 @@ function launch(session, world, voice) {
   session.on('started', () => enterGame());
   session.on('lobby', () => backToLobby());
   session.on('error', (e) => { lobby.status(String(e), true); hud.message(String(e), 5); });
+  session.on('lost', (text) => { controller.deathPanel.lost(`${text} Tap Leave to go back to the start.`); squad.hide(); document.exitPointerLock?.(); });
 
   let last = performance.now();
   const frame = (now) => {
@@ -99,7 +100,7 @@ function launch(session, world, voice) {
   // Squad lobby: name tags, Ready ticks and speaking lights.
   setInterval(() => {
     if (squad.visible) squad.setMic(voice?.micState, voice?.muted);
-    if (squad.visible) squad.render(session.roster() || [], controller.stage.anchors(), voice?.speaking(), session.localId, session.allReady);
+    if (squad.visible) squad.render(session.roster() || [], controller.stage.anchors(), voice?.speaking(), session.localId, session.allReady, session.maxPlayers);
   }, 120);
 }
 
@@ -150,7 +151,7 @@ lobby.on('create', (o) => guarded('Creating room…', async () => {
   const room = await Room.host();
   const seed = Math.floor(Math.random() * 1e9);
   const world = buildWorld(seed);
-  const session = new HostSession({ ...world, seed, room, name: o.name, bots: Number(params.get('bots') || 0), maxZombies: QUALITY.maxZombies });
+  const session = new HostSession({ ...world, seed, room, name: o.name, bots: Number(params.get('bots') || 0), maxZombies: QUALITY.maxZombies, maxPlayers: o.size || 4 });
   const voice = await startVoice(room, o.useMic);
   launch(session, world, voice);
   showSquad(room.code, true);
@@ -172,7 +173,7 @@ lobby.on('join', (o) => guarded('Joining…', async () => {
 lobby.on('solo', (o) => guarded('Building the town…', async () => {
   const seed = Math.floor(Math.random() * 1e9);
   const world = buildWorld(seed);
-  const session = new HostSession({ ...world, seed, room: null, name: o.name, bots: 3, maxZombies: QUALITY.maxZombies });
+  const session = new HostSession({ ...world, seed, room: null, name: o.name, bots: o.bots ?? 0, maxZombies: QUALITY.maxZombies, maxPlayers: 1 + (o.bots ?? 0) });
   launch(session, world, null);
   showSquad(null, true);
 }));

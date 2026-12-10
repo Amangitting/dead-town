@@ -28,7 +28,7 @@ export class ObjectiveView {
    * Small tracker: the act and one line (a warning, the tracked way, or how many ways there are).
    * The detail lives in the journal. ms: mission snapshot; project(x,y,z) -> {x,y,behind}; me: {x,z,fy}
    */
-  update(ms, project, me, dt = 0) {
+  update(ms, project, me, dt = 0, extra = []) {
     if (!ms) return this.clear();
     const routes = ms.r || [], clues = (ms.cl || []).length;
     if (clues > this.clueCount) this.newClue = 6;
@@ -50,7 +50,7 @@ export class ObjectiveView {
         + `<div class="st${ms.warn ? ' warn' : ''}">${esc(line)}</div>`
         + (best ? `<div class="pb"><i style="width:${Math.round(pct * 100)}%"></i></div>` : '');
     }
-    this.#markers(this.#pick(ms.tg || [], me), project, me);
+    this.#markers([...extra, ...this.#pick(ms.tg || [], me)], project, me);
   }
 
   /** Markers on screen: the tracked way's, or the closest few still to do (all of them are on the map). */

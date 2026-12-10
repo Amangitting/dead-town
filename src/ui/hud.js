@@ -115,6 +115,8 @@ export class HUD {
 
     const me = s.me;
     $('hp-fill').style.width = `${Math.max(0, me?.hp ?? 0)}%`;
+    const lives = me?.lives ?? 0, le = $('lives');
+    if (le.dataset.n !== String(lives)) { le.dataset.n = lives; le.textContent = `❤ ×${lives}`; le.classList.toggle('low', lives <= 1); }
     // Connection to the host (clients only): green-ish under 150 ms, warns above.
     const ping = Math.round(Number(s.ping) || 0), pe = $('ping');
     pe.hidden = !ping;

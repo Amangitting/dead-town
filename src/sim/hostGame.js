@@ -20,8 +20,9 @@ const P = CFG.PLAYER;
 export const STATES = ['alive', 'down', 'dead'];
 
 export class HostGame {
-  constructor(phys, level, seed, { maxZombies = CFG.ZOMBIE.maxAlive } = {}) {
+  constructor(phys, level, seed, { maxZombies = CFG.ZOMBIE.maxAlive, maxPlayers = CFG.MAX_PLAYERS } = {}) {
     this.phys = phys;
+    this.maxPlayers = Math.min(CFG.MAX_PLAYERS, maxPlayers);   // solo 1, duo 2, squad 4
     this.level = level;
     this.maxZombies = maxZombies;
     this.rng = makeRng(seed ^ 0x5eed);
@@ -52,7 +53,7 @@ export class HostGame {
   addPlayer(id, name, { local = false, bot = false } = {}) {
     const slot = this.#freeSlot();
     const sp = this.level.playerSpawns[slot];
-    const p = { id, name, slot, x: sp.x, y: CAPSULE_CENTER, z: sp.z, yaw: 0, pitch: 0, spd: 0, e: 0, st: 0, em: 0, w: 1, rl: 0, hp: P.maxHp, state: 'alive', bleed: 0, revive: 0, kills: 0, bot, cb: null };
+    const p = { id, name, slot, x: sp.x, y: CAPSULE_CENTER, z: sp.z, yaw: 0, pitch: 0, spd: 0, e: 0, st: 0, em: 0, w: 1, rl: 0, hp: P.maxHp, state: 'alive', bleed: 0, revive: 0, kills: 0, bot, cb: null, lives: P.lives, respawnT: 0 };
     this.players.set(id, p);
     if (local) this.localId = id;
     if (bot) this.bots.set(id, new Bot(this.phys, this.rng, p));
@@ -60,7 +61,15 @@ export class HostGame {
     return p;
   }
 
+  /** A player's map marker (x, z), or null to remove it. Everyone sees everyone's marker. */
+  setMark(pid, x, z) {
+    if (!this.players.has(pid)) return;
+    const ok = Number.isFinite(x) && Number.isFinite(z) && Math.abs(x) < 200 && Math.abs(z) < 200;
+    this.events.push(ok ? { t: 'mark', pid, x: r2(x), z: r2(z) } : { t: 'mark', pid, x: null, z: null });
+  }
+
   removePlayer(id) {
+    this.events.push({ t: 'mark', pid: id, x: null, z: null });
     this.props.dropAllFor(id);
     this.players.delete(id);
     this.remoteBodies.remove(id);
@@ -71,11 +80,11 @@ export class HostGame {
 
   #freeSlot() {
     const used = new Set([...this.players.values()].map((p) => p.slot));
-    for (let i = 0; i < CFG.MAX_PLAYERS; i++) if (!used.has(i)) return i;
+    for (let i = 0; i < CFG.MAX_PLAYERS; i++) if (!used.has(i)) return i;   // slot = colour/spawn, any of 4
     return 0;
   }
 
-  get full() { return this.players.size >= CFG.MAX_PLAYERS; }
+  get full() { return this.players.size >= this.maxPlayers; }
 
   spawnOf(id) {
     const sp = this.level.playerSpawns[this.players.get(id)?.slot ?? 0];
@@ -204,7 +213,7 @@ export class HostGame {
     this.time = 0;
     this.zombies.clear();
     for (const p of this.players.values()) {
-      Object.assign(p, { hp: P.maxHp, state: 'alive', bleed: 0, revive: 0, kills: 0, revives: 0, cb: null, reviver: null, ready: false, boost: 0 });
+      Object.assign(p, { hp: P.maxHp, state: 'alive', bleed: 0, revive: 0, kills: 0, revives: 0, cb: null, reviver: null, ready: false, boost: 0, lives: P.lives, respawnT: 0 });
       this.#respawn(p);
     }
     this.events.push({ t: 'start' });
@@ -218,7 +227,29 @@ export class HostGame {
     this.events.push({ t: 'respawn', pid: p.id, x: sp.x, z: sp.z });
   }
 
-  /** Dead teammates come back when a mission stage is completed. */
+  /** Back in the game after a death: next to a teammate on the street if there is one, else at your start point. */
+  #respawnNear(p) {
+    const mate = [...this.players.values()].find((o) => o !== p && o.state === 'alive' && o.y < 2);
+    if (!mate) { this.#respawn(p); return; }
+    p.x = mate.x + 1.5; p.z = mate.z + 1.5;
+    this.bots.get(p.id)?.teleport(p.x, p.z);
+    this.events.push({ t: 'respawn', pid: p.id, x: r2(p.x), z: r2(p.z) });
+  }
+
+  /** Dead players with lives left come back after a few seconds. */
+  #lives(dt) {
+    for (const p of this.players.values()) {
+      if (p.state !== 'dead' || p.respawnT <= 0) continue;
+      p.respawnT -= dt;
+      if (p.respawnT <= 0) {
+        p.respawnT = 0;
+        Object.assign(p, { state: 'alive', hp: P.maxHp, bleed: 0, revive: 0, cb: null, reviver: null });
+        this.#respawnNear(p);
+      }
+    }
+  }
+
+  /** Dead teammates (out of lives) come back when a mission stage is completed. */
   respawnDead() {
     for (const p of this.players.values()) {
       if (p.state === 'dead') { Object.assign(p, { state: 'alive', hp: P.reviveHp, bleed: 0, revive: 0 }); this.#respawn(p); }
@@ -247,6 +278,7 @@ export class HostGame {
       else this.events.push(ev);
     }
     this.doors.update(dt);
+    this.props.liftNeed = this.players.size > 1 ? 2 : 1;
     for (const h of this.props.update(dt, this.players, this.zombies)) {
       const it = this.props.items[h.prop];
       if (it.def.explosive && h.speed > 6) { this.explode(h.prop, h.thrower); continue; }
@@ -255,11 +287,13 @@ export class HostGame {
     this.#carries();
     this.survival.update(dt);
     this.#downedAndRevive(dt);
+    this.#lives(dt);
     this.#booms(dt);
     for (const ev of this.throwables.update(dt)) this.events.push(ev);
 
-    const anyAlive = [...this.players.values()].some((p) => p.state === 'alive');
-    if (!anyAlive && this.players.size > 0) {
+    // Over only when nobody is standing and nobody has a life left to come back with.
+    const hope = [...this.players.values()].some((p) => p.state === 'alive' || p.lives > 0 || p.respawnT > 0);
+    if (!hope && this.players.size > 0) {
       this.phase = 'over';
       this.events.push({ t: 'over', mission: this.missions.ai + 1, kills: this.kills, time: Math.round(this.time), team: this.#team() });
     }
@@ -309,6 +343,9 @@ export class HostGame {
     for (const p of this.players.values()) {
       if (p.state !== 'down') continue;
       p.bleed -= dt;
+      // Nobody left standing to help (or playing alone): don't make them wait the full minute.
+      const helpers = [...this.players.values()].some((o) => o !== p && o.state === 'alive');
+      if (!helpers) p.bleed = Math.min(p.bleed, P.aloneBleed);
       // Like a battlefield revive: a teammate kneels next to you holding E. Not while you're being carried.
       const helper = p.cb ? null : [...this.players.values()].find((o) => o !== p && o.state === 'alive' && o.e && !this.carriedMate(o.id) && Math.hypot(o.x - p.x, o.z - p.z) < P.reviveRange);
       p.reviver = helper?.id || null;
@@ -320,7 +357,8 @@ export class HostGame {
       } else if (p.bleed <= 0) {
         p.state = 'dead';
         p.revive = 0;
-        this.events.push({ t: 'died_player', pid: p.id });
+        if (p.lives > 0) { p.lives -= 1; p.respawnT = P.respawnDelay; }
+        this.events.push({ t: 'died_player', pid: p.id, lives: p.lives });
       }
     }
   }
@@ -441,7 +479,7 @@ export class HostGame {
   snapshot(fullProps) {
     return {
       g: this.gameInfo(),
-      pl: [...this.players.values()].map((p) => [p.id, p.slot, r2(p.x), r2(p.y), r2(p.z), r2(p.yaw), r2(p.pitch), r2(p.spd), Math.round(p.hp), STATES.indexOf(p.state), r2(p.revive / P.reviveTime), Math.ceil(p.bleed), p.kills, p.st, p.em, p.e, p.cb || '', p.reviver || '', r2(this.survival.actPct(p.id)), p.w ?? 1, r2(p.rl || 0), Math.round(p.boost || 0)]),
+      pl: [...this.players.values()].map((p) => [p.id, p.slot, r2(p.x), r2(p.y), r2(p.z), r2(p.yaw), r2(p.pitch), r2(p.spd), Math.round(p.hp), STATES.indexOf(p.state), r2(p.revive / P.reviveTime), Math.ceil(p.bleed), p.kills, p.st, p.em, p.e, p.cb || '', p.reviver || '', r2(this.survival.actPct(p.id)), p.w ?? 1, r2(p.rl || 0), Math.round(p.boost || 0), p.lives ?? 0, Math.ceil(p.respawnT || 0)]),
       z: this.zombies.snapshot(),
       pr: this.props.snapshot(fullProps),
       lt: this.survival.lootSnapshot(fullProps),

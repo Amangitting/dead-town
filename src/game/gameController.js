@@ -24,6 +24,8 @@ import { locate } from '../sim/buildings.js';
 import { ObjectiveView } from '../ui/objectiveView.js';
 import { JournalView } from '../ui/journalView.js';
 import { AimController } from './aimController.js';
+import { MarkerController } from './markerController.js';
+import { RouteView } from '../render/routeView.js';
 import { EventPresenter } from './eventPresenter.js';
 import { CarryController } from './carryController.js';
 import { InventoryController } from './inventoryController.js';
@@ -41,6 +43,7 @@ const PROP_NAMES = { fuel: 'fuel can', smallcrate: 'box', redbarrel: 'explosive 
 export class GameController {
   constructor({ renderer, input, hud, session, phys, level, voice, sfx, touch }) {
     Object.assign(this, { renderer, input, hud, session, phys, level, voice, sfx, touch });
+    renderer.setLamps(level.lamps);
     this.hud.onMic = () => this.voice?.toggleMute();
     this.localId = session.localId;
     this.mode = 'lobby';
@@ -69,7 +72,9 @@ export class GameController {
     this.missionView = new MissionView(renderer.scene, level.sites);
     this.buildingView = new BuildingView(renderer.scene, level.interiors, level.notes);
     addShopSigns(renderer.scene, level.interiors);
-    this.map = new MapView(level, { onClose: () => this.#toggleMap(false) });
+    this.map = new MapView(level, { onClose: () => this.#toggleMap(false), onMark: (x, z, near) => this.marker.toggle(this.localId, x, z, Math.max(4, near)) });
+    this.marker = new MarkerController({ phys, level, getNav: () => session.game?.nav, send: (x, z) => this.session.sendMark(x, z) });
+    this.routeView = new RouteView(renderer.scene);
     this.lootView = new LootView(renderer.scene, (obj, x, y, z) => this.buildingView.attach(obj, x, y, z));
     this.objectives = new ObjectiveView({ onOpen: () => this.#toggleJournal(true) });
     this.journal = new JournalView({ onClose: () => this.#toggleJournal(false), onTrack: (name) => this.objectives.setTrack(name) });
@@ -130,6 +135,7 @@ export class GameController {
     this.map.show(false);
     this.journal.show(false);
     this.objectives.clear();
+    this.marker.clear();
     this.sights.drop();
     this.renderer.setZoom(1);
     this.hud.scope(false);
@@ -370,8 +376,10 @@ export class GameController {
       const mate = players.find((o) => o.state !== 'dead' && o.id !== this.localId) || players[0];
       if (mate) this.rig.spectate(mate, now);
       if (!this.input.touch && this.input.locked) document.exitPointerLock?.();   // free the mouse for Leave
-      this.deathPanel.update(mate && mate.id !== this.localId && mate.state !== 'dead' ? this.name(mate.id) : '');
+      const meRow = players.find((o) => o.id === this.localId);
+      this.deathPanel.update(mate && mate.id !== this.localId && mate.state !== 'dead' ? this.name(mate.id) : '', { respawn: meRow?.respawn, lives: meRow?.lives });
       r.followShadows(mate?.x ?? 0, mate?.z ?? 0);
+      r.followLamps(mate?.x ?? 0, mate?.z ?? 0, dt);
     } else {
       const eye = { x: d.x, y: eyeD, z: d.z };
       this.#showSights();
@@ -379,6 +387,7 @@ export class GameController {
       this.aim.origin.copy(aim.origin);
       this.aim.dir.copy(aim.dir);
       r.followShadows(d.x, d.z);
+      r.followLamps(d.x, d.z, dt);
       const fl = r.flashlight;
       fl.position.set(eye.x, eye.y + 0.1, eye.z);
       fl.target.position.copy(aim.origin).addScaledVector(aim.dir, 20);
@@ -408,7 +417,9 @@ export class GameController {
       if (this.map.open) this.map.draw(this.#mapLive(players));
       this.lootView.update(this.session.loot, dt);
       this.#torch();
-      this.objectives.update(ms, (x, y, z) => r.project(this.v3.set(x, y, z)), { x: p.pos.x, z: p.pos.z, fy: p.feetY }, dt);
+      this.marker.update(dt, { x: p.pos.x, z: p.pos.z, feetY: p.feetY }, this.localId);
+      this.routeView.update(this.marker.route, this.marker.mine(this.localId), dt);
+      this.objectives.update(ms, (x, y, z) => r.project(this.v3.set(x, y, z)), { x: p.pos.x, z: p.pos.z, fy: p.feetY }, dt, this.#markTargets(players));
       this.journal.update(ms);
       this.#notes();
       this.hud.setLocked(this.input.active);
@@ -464,7 +475,15 @@ export class GameController {
       x: o.x, z: o.z, yaw: o.yaw, color: CFG.PLAYER.colors[(o.slot ?? 0) % 4], name: this.name(o.id), down: o.state === 'down',
     }));
     const targets = (this.view.game?.ms?.tg || []).map((t) => [t[0], t[1], t[2]]);
-    return { me: { x: p.pos.x, z: p.pos.z, yaw: p.yaw }, mates, targets };
+    const marks = [...this.marker.marks].map(([pid, m]) => ({ ...m, color: this.#colorOf(players, pid), name: pid === this.localId ? null : this.name(pid) }));
+    return { me: { x: p.pos.x, z: p.pos.z, yaw: p.yaw }, mates, targets, marks, route: this.marker.route };
+  }
+
+  #colorOf(players, pid) { return CFG.PLAYER.colors[(players.find((o) => o.id === pid)?.slot ?? 0) % 4]; }
+
+  /** On-screen pins for everyone's map markers (always shown, on top of mission markers). */
+  #markTargets(players) {
+    return [...this.marker.marks].map(([pid, m]) => [m.x, m.z, pid === this.localId ? '📍 MY MARKER' : `📍 ${this.name(pid)}`, 2, 0]);
   }
 
   /** 💊 button: use the best healing item for how hurt you are. */
@@ -555,7 +574,11 @@ export class GameController {
       if (me?.cb) return `${this.name(me.cb)} is carrying you!${me.revive > 0 ? '' : ' Hang on…'}`;
       return `You are down! Bleeding out in ${me?.bleed ?? 0}s. A teammate must hold ${touch ? 'REVIVE' : 'E'} next to you.${me?.revive > 0 ? `  Reviving ${Math.round(me.revive * 100)}%` : ''}`;
     }
-    if (p.state === 'dead') return 'You died. You come back when your team finishes the next objective.';
+    if (p.state === 'dead') {
+      const me = players.find((o) => o.id === this.localId);
+      if (me?.respawn > 0) return `You died. Back in ${me.respawn}s · ${me.lives} ${me.lives === 1 ? 'life' : 'lives'} left`;
+      return 'Out of lives. You come back when your team finishes the next objective.';
+    }
     const onBack = this.carry.carryingMate(players);
     if (onBack) return `Carrying ${this.name(onBack.id)} to safety. ${touch ? 'Tap ✋' : 'G'} to put them down, then revive.`;
     const downed = this.carry.downedMate(players, p.pos, 2.2);

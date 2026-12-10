@@ -25,13 +25,17 @@
       <div id="lobby-start">
         <label>Your name <input id="name" maxlength="14" placeholder="Survivor"></label>
         <label class="row"><input type="checkbox" id="use-mic" checked> Use microphone</label>
-        <button id="btn-create" class="primary">Create room</button>
+        <div id="mode" class="mode-pick" role="radiogroup" aria-label="Game mode">
+          <button data-mode="solo">👤 Solo</button><button data-mode="duo">👥 Duo</button><button data-mode="squad">👥👥 Squad</button>
+        </div>
+        <p id="mode-hint" class="mode-hint"></p>
+        <label class="row" id="bots-row"><input type="checkbox" id="use-bots"> Add 3 bot helpers</label>
+        <button id="btn-create" class="primary">Play</button>
         <div class="or">or join a friend</div>
         <div class="row">
           <input id="join-code" maxlength="5" placeholder="Room code" autocomplete="off">
           <button id="btn-join">Join</button>
         </div>
-        <button id="btn-solo" class="ghost">Practice solo (with 3 bots)</button>
       </div>
 
       <p id="lobby-status" class="status"></p>
@@ -83,6 +87,7 @@
     <div id="prompt"></div>
     <div id="vitals">
       <div class="bar boost" title="Boost"><div id="boost-fill"></div><i></i><i></i><i></i></div>
+      <div id="lives" title="Lives left"></div>
       <div class="bar"><div id="hp-fill"></div></div>
       <div id="ammo"></div>
       <div id="ping" hidden></div>
@@ -101,12 +106,12 @@
     </div>
     <div id="map" hidden>
       <canvas id="map-canvas"></canvas>
-      <div class="map-head"><b>🗺 Map</b><span class="map-legend"><i style="background:#b8742f"></i>Store <i style="background:#2f8f55"></i>Pharmacy <i style="background:#2f5a9a"></i>Police <i style="background:#8a7a68"></i>Homes <i style="background:#f5d27a;border-radius:50%"></i>Door</span><button id="map-close" aria-label="Close map">✕</button></div>
+      <div class="map-head"><b>🗺 Map</b><span class="map-legend"><i style="background:#b8742f"></i>Store <i style="background:#2f8f55"></i>Pharmacy <i style="background:#2f5a9a"></i>Police <i style="background:#8a7a68"></i>Homes <i style="background:#f5d27a;border-radius:50%"></i>Door</span><span class="map-tip">Tap the map to place a marker</span><button id="map-close" aria-label="Close map">✕</button></div>
       <div class="map-zoom"><button id="map-in" aria-label="Zoom in">+</button><button id="map-out" aria-label="Zoom out">−</button><button id="map-me" aria-label="Centre on me">◎</button></div>
     </div>
     <div id="note" hidden></div>
     <div id="notes-count"></div>
-    <div id="click-to-play">Click to play<br><small>WASD move · Shift sprint · Space jump · Mouse aim/shoot · R reload · 1/2 weapons · 3 gun on back · 4 grenade · N map · E revive · M mute · V push-to-talk</small></div>
+    <div id="click-to-play">Click to play<br><small>WASD move · Shift sprint · Space jump · Mouse look · Left click shoot · Right click aim · R reload · 1/2 weapons · 3 gun on back · 4 grenade · N map (tap it to mark a spot) · J mission journal · E use / revive · M mute · V push-to-talk</small></div>
   </section>
 
   <section id="touch" hidden></section>

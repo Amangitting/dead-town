@@ -52,7 +52,8 @@ export class ZombieHorde {
 
   /** players: [{ id, x, y, z, state }]. Pushes 'hurt' events into events. */
   update(dt, players, events) {
-    const targets = players.filter((p) => p.state === 'alive' || p.state === 'down');
+    // Knocked-down players are left alone: zombies go for whoever is still standing.
+    const targets = players.filter((p) => p.state === 'alive');
     for (const zb of this.list.values()) {
       zb.attackT = Math.max(0, zb.attackT - dt);
       zb.swing = Math.max(0, zb.swing - dt);
@@ -122,7 +123,7 @@ export class ZombieHorde {
   #nearest(zb, targets) {
     let best = null, bd = Infinity;
     for (const p of targets) {
-      const d = (p.x - zb.x) ** 2 + (p.z - zb.z) ** 2 + (p.state === 'down' ? 400 : 0);   // a standing player 20 m away is still more interesting than one on the ground
+      const d = (p.x - zb.x) ** 2 + (p.z - zb.z) ** 2;
       if (d < bd) { bd = d; best = p; }
     }
     return best;

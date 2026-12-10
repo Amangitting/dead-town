@@ -76,6 +76,7 @@ export class EventPresenter {
       case 'doorbash': g.sfx?.bash([ev.x, ev.z]); break;
       case 'doorbroke': g.sfx?.boom([ev.x, ev.z]); g.hud.feed('💥 Zombies broke down a door!'); break;
       case 'grab': if (!mine && ev.pid) g.hud.feed(`${g.name(ev.pid)} picked something up`); break;
+      case 'mark': g.marker.set(ev.pid, ev.x, ev.z); break;
       case 'respawn':
         if (mine) { g.player.teleport(ev.x, ev.z); g.loadout.refill(); }
         break;
@@ -91,7 +92,11 @@ export class EventPresenter {
         break;
       case 'downed': g.sfx?.fail(); g.hud.message(mine ? 'You are down! Call your team!' : `${g.name(ev.pid)} is down! Revive them!`, 3); break;
       case 'revived': g.hud.message(mine ? 'You were revived!' : `${g.name(ev.by)} revived ${g.name(ev.pid)}`, 2); break;
-      case 'died_player': g.hud.message(mine ? 'You died' : `${g.name(ev.pid)} died`, 2.5); break;
+      case 'died_player': {
+        const left = ev.lives > 0 ? `${ev.lives} ${ev.lives === 1 ? 'life' : 'lives'} left` : 'no lives left';
+        g.hud.message(mine ? `You died · ${left}` : `${g.name(ev.pid)} died · ${left}`, 2.5);
+        break;
+      }
       case 'died': {
         const type = ZOMBIE_TYPES[ev.type];
         // Rigged zombies play their own death clip; physics ragdolls are only drawn for block zombies.

@@ -11,6 +11,8 @@ import { LootSet } from '../sim/loot.js';
 import { RemoteBodies } from '../sim/remoteBodies.js';
 import { SnapshotBuffer } from './snapshotBuffer.js';
 
+const HOST_SILENT_MS = 20000;      // no message from the host for this long = connection lost
+
 export class ClientSession extends Emitter {
   /** Call ClientSession.connect() rather than the constructor. */
   constructor(room) {
@@ -38,10 +40,11 @@ export class ClientSession extends Emitter {
           if ((msg.build ?? 0) !== CFG.BUILD) { reject(new Error((msg.build ?? 0) > CFG.BUILD ? 'Your game is out of date. Refresh this page (pull down or press F5), then join again.' : 'The host has an older version of the game. Ask them to refresh their page and create the room again.')); return; }
           s.seed = msg.seed; s.lootSeed = msg.lootSeed; s.phase = msg.phase; s.spawn = msg.spawn; resolve(s);
         }
-        else if (msg?.t === 'full') { clearTimeout(timer); reject(new Error('That room is full (4 players).')); }
+        else if (msg?.t === 'full') { clearTimeout(timer); reject(new Error(`That room is full (${msg.max || 4} players).`)); }
+        s.heardAt = performance.now();
         s.#onMessage(msg);
       });
-      room.on('closed', () => s.emit('error', 'The host left the game.'));
+      room.on('closed', () => s.#lose('The host left the game.'));
       room.on('error', (e) => s.emit('error', e));
       room.sendToHost({ t: 'hello', name });
     });
@@ -63,6 +66,7 @@ export class ClientSession extends Emitter {
     switch (msg?.t) {
       case 'roster':
         this.rosterList = msg.r;
+        this.maxPlayers = msg.max || CFG.MAX_PLAYERS;
         for (const p of msg.r) this.names.set(p.id, p.name);
         this.emit('roster', msg.r);
         break;
@@ -90,6 +94,7 @@ export class ClientSession extends Emitter {
   sendGrab(propId) { this.room.sendToHost({ t: 'grab', id: propId }); }
   sendThrow(dir, power) { this.room.sendToHost({ t: 'throw', d: dir, pw: power }); }
   sendDoor(id) { this.room.sendToHost({ t: 'door', id }); }
+  sendMark(x, z) { this.room.sendToHost({ t: 'mark', x, z }); }
   sendPickUp(id) { this.room.sendToHost({ t: 'pickup', id }); }
   sendAct(msg) { this.room.sendToHost({ t: 'act', ...msg }); }
   inventory() { return this.inv; }
@@ -97,6 +102,8 @@ export class ClientSession extends Emitter {
   get propSet() { return this.props; }
 
   tick(dt) {
+    // The host's phone can die without closing the connection: give up after 20 s of silence.
+    if (!this.isLost && performance.now() - (this.heardAt ?? performance.now()) > HOST_SILENT_MS) this.#lose('Lost connection to the host.');
     this.pingT = (this.pingT || 0) + dt;
     if (this.pingT >= 2) { this.pingT = 0; this.room.sendToHost({ t: 'ping', c: performance.now() }); }   // round trip, for the HUD
     this.poseT += dt;
@@ -135,4 +142,11 @@ export class ClientSession extends Emitter {
   setReady(on) { this.room.sendToHost({ t: 'ready', on: !!on }); }
   get allReady() { return false; }
   close() { this.room.close(); }
+
+  #lose(text) {
+    if (this.isLost) return;
+    this.isLost = true;
+    this.emit('lost', text);
+    this.room.close();
+  }
 }

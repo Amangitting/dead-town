@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { QUALITY } from '../core/device.js';
 
+const LAMP_LIGHTS = 4;
+
 export class Renderer {
   constructor(canvas) {
     this.q = QUALITY;
@@ -13,16 +15,16 @@ export class Renderer {
     this.gl.shadowMap.enabled = QUALITY.shadows;
     this.gl.shadowMap.type = THREE.PCFShadowMap;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
-    this.gl.toneMappingExposure = 1.35;
+    this.gl.toneMappingExposure = 1.75;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#1c2230');
-    this.scene.fog = new THREE.Fog('#1c2230', 18, QUALITY.fogFar);
+    this.scene.background = new THREE.Color('#2e3850');
+    this.scene.fog = new THREE.Fog('#2e3850', 30, QUALITY.fogFar);
 
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, QUALITY.camFar);
 
-    this.scene.add(new THREE.HemisphereLight('#8a9bc0', '#3a3020', QUALITY.shadows ? 1.4 : 1.7));
-    this.moon = new THREE.DirectionalLight('#c8d4ff', 1.4);
+    this.scene.add(new THREE.HemisphereLight('#aebfe0', '#5a4c38', QUALITY.shadows ? 2.4 : 2.8));
+    this.moon = new THREE.DirectionalLight('#d4ddff', 2.2);
     this.moon.castShadow = QUALITY.shadows;
     this.moon.shadow.mapSize.set(1024, 1024);
     const s = this.moon.shadow.camera;
@@ -37,6 +39,13 @@ export class Renderer {
     // Warm room light that follows you indoors (one light, switched on only inside buildings).
     this.roomLight = new THREE.PointLight('#ffd9a0', 0, 11, 1.2);
     this.scene.add(this.roomLight);
+
+    // Street lamps light the road around you: a few real lights hop to the lamps nearest the player.
+    // (A fixed number of lights, so materials never need recompiling.)
+    this.lampLights = Array.from({ length: LAMP_LIGHTS }, () => new THREE.PointLight('#ffd49a', 0, 16, 1.3));
+    for (const l of this.lampLights) this.scene.add(l);
+    this.lamps = [];
+    this.lampT = 0;
 
     this.#resize();
     addEventListener('resize', () => this.#resize());
@@ -67,6 +76,22 @@ export class Renderer {
   followShadows(x, z) {
     this.moon.position.set(x + 30, 60, z + 20);
     this.moon.target.position.set(x, 0, z);
+  }
+
+  /** Street lamp positions ({x, z}) from the level. */
+  setLamps(list) { this.lamps = list || []; this.lampT = 0; }
+
+  /** Move the lamp lights to the lamps nearest (x, z); cheap enough to call every frame. */
+  followLamps(x, z, dt = 0) {
+    this.lampT -= dt;
+    if (this.lampT > 0 || !this.lamps.length) return;
+    this.lampT = 0.5;
+    const near = [...this.lamps].sort((a, b) => (a.x - x) ** 2 + (a.z - z) ** 2 - ((b.x - x) ** 2 + (b.z - z) ** 2));
+    this.lampLights.forEach((l, i) => {
+      const p = near[i];
+      l.intensity = p ? 26 : 0;
+      if (p) l.position.set(p.x, 5.4, p.z);
+    });
   }
 
   setRoomLight(pos) {

@@ -145,6 +145,13 @@ export class Room extends Emitter {
     this.conns.get(peerId)?.close();
   }
 
+  /** Forget a peer that went silent (its connection may never report closing). */
+  drop(peerId) {
+    const c = this.conns.get(peerId);
+    try { c?.close(); } catch { /* ignore */ }
+    if (this.conns.delete(peerId)) this.emit('leave', peerId);
+  }
+
   close() {
     if (this.onVisible) document.removeEventListener('visibilitychange', this.onVisible);
     this.conns?.clear();

@@ -28,13 +28,15 @@ export class MapRenderer {
   draw(ctx, w, h, view, live) {
     const { cx, cz, mpp } = view;
     const toX = (x) => (x - cx) / mpp + w / 2, toY = (z) => (z - cz) / mpp + h / 2;
-    ctx.fillStyle = '#0d0f10';
+    ctx.fillStyle = '#1a1e22';
     ctx.fillRect(0, 0, w, h);
     const s = 1 / (mpp * PX);                         // baked px -> screen px
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.town, toX(-this.half), toY(-this.half), this.town.width * s, this.town.height * s);
     this.#labels(ctx, toX, toY, mpp);
     for (const [x, z, label] of live.targets || []) this.#objective(ctx, toX(x), toY(z), label);
+    if (live.route?.length > 1) this.#route(ctx, live.route, toX, toY);
+    for (const m of live.marks || []) this.#pin(ctx, toX(m.x), toY(m.z), m.color, m.name);
     for (const m of live.mates || []) this.#player(ctx, toX(m.x), toY(m.z), m.yaw, m.color, m.name, false, m.down);
     if (live.me) this.#player(ctx, toX(live.me.x), toY(live.me.z), live.me.yaw, '#ffffff', null, true, false);
   }
@@ -50,10 +52,10 @@ export class MapRenderer {
       g.save(); g.translate(X(x), Y(z)); g.rotate(-rot); g.fillRect(-M(w) / 2, -M(d) / 2, M(w), M(d)); g.restore();
     };
     // Ground, sidewalks, roads with a dashed centre line.
-    g.fillStyle = '#2b3128'; g.fillRect(0, 0, n, n);
-    g.fillStyle = '#4d4f4c';
+    g.fillStyle = '#3e4a38'; g.fillRect(0, 0, n, n);
+    g.fillStyle = '#6f716c';
     g.fillRect(X(-L.walk), 0, M(L.walk * 2), n); g.fillRect(0, Y(-L.walk), n, M(L.walk * 2));
-    g.fillStyle = '#26282b';
+    g.fillStyle = '#3c3f44';
     g.fillRect(X(-L.road), 0, M(L.road * 2), n); g.fillRect(0, Y(-L.road), n, M(L.road * 2));
     g.strokeStyle = '#c9a03a'; g.lineWidth = 2; g.setLineDash([M(3), M(3)]);
     g.beginPath(); g.moveTo(X(0), 0); g.lineTo(X(0), Y(-L.road)); g.moveTo(X(0), Y(L.road)); g.lineTo(X(0), n);
@@ -106,6 +108,27 @@ export class MapRenderer {
       ctx.fillStyle = '#fff';
       ctx.fillText(text, x, y);
     }
+  }
+
+  /** Dashed line along the walking path to my marker. */
+  #route(ctx, route, toX, toY) {
+    const dpr = ctx.canvas.width / ctx.canvas.clientWidth || 1;
+    ctx.save();
+    ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 3 * dpr; ctx.setLineDash([8 * dpr, 6 * dpr]); ctx.lineJoin = 'round';
+    ctx.beginPath();
+    route.forEach((p, i) => (i ? ctx.lineTo(toX(p.x), toY(p.z)) : ctx.moveTo(toX(p.x), toY(p.z))));
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** A player's marker: a map pin in their colour. */
+  #pin(ctx, x, y, color, name) {
+    const dpr = ctx.canvas.width / ctx.canvas.clientWidth || 1, r = 8 * dpr;
+    ctx.fillStyle = color; ctx.strokeStyle = '#000'; ctx.lineWidth = 2 * dpr;
+    ctx.beginPath(); ctx.arc(x, y - 2.2 * r, r, Math.PI * 0.85, Math.PI * 2.15); ctx.lineTo(x, y); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(x, y - 2.2 * r, r * 0.35, 0, Math.PI * 2); ctx.fill();
+    if (name) { ctx.font = `bold ${Math.round(11 * dpr)}px system-ui`; ctx.textAlign = 'center'; ctx.fillStyle = color; ctx.fillText(name, x, y - 3.6 * r); }
   }
 
   #objective(ctx, x, y, label) {

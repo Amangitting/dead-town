@@ -14,6 +14,7 @@ const PUSH_MAX_MASS = 70;      // walking into anything lighter shoves it
 
 export class PropSet {
   constructor(phys, levelProps, authoritative) {
+    this.liftNeed = 2;                // people needed to lift a heavy item (1 when playing alone)
     this.phys = phys;
     this.auth = authoritative;
     this.levelProps = levelProps;
@@ -184,12 +185,13 @@ export class PropSet {
     const holders = [...players.values()].filter((p) => p.state === 'alive' && p.e && Math.hypot(p.x - t.x, p.z - t.z) < HEAVY_RANGE);
     it.holders = holders.length;
     const R = this.phys.R;
-    if (holders.length >= 2) {
+    // Two people lift it at walking pace; alone (solo play) you can drag it, slowly.
+    if (holders.length >= this.liftNeed) {
       if (!it.lifted) { it.lifted = true; it.body.setBodyType(R.RigidBodyType.KinematicPositionBased, true); it.collider.setCollisionGroups(CARRIED); }
       const cx = holders.reduce((s, p) => s + p.x, 0) / holders.length;
       const cz = holders.reduce((s, p) => s + p.z, 0) / holders.length;
       const dx = cx - t.x, dz = cz - t.z, d = Math.hypot(dx, dz);
-      const step = Math.min(d, 2.4 * dt);
+      const step = Math.min(d, (holders.length >= 2 ? 2.4 : 1.3) * dt);
       const k = d > 1e-3 ? step / d : 0;
       it.body.setNextKinematicTranslation({ x: t.x + dx * k, y: Math.min(0.9, t.y + dt * 1.5), z: t.z + dz * k });
     } else if (it.lifted) {

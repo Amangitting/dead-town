@@ -62,7 +62,7 @@ export class MissionDirector {
     };
     const named = (s) => (s.bi < 0 ? 'the back lots' : `the ${s.name}${s.fy > 1 ? ' (upstairs)' : ''}`);
     const sw = shuffle(['switchA', 'switchB', 'switchC']);
-    const SW_NAME = { switchA: 'Breaker 1 (corner house)', switchB: 'Breaker 2 (general store)', switchC: 'Breaker 3 (garage)' };
+    const SW_NAME = { switchA: 'Fuse box 1 (Corner house)', switchB: 'Fuse box 2 (General store)', switchC: 'Fuse box 3 (Garage)' };
     const DIAL = { radio1: 'A', radio2: 'B', radio3: 'C' };
     const order = shuffle(['radio1', 'radio2', 'radio3']);
     const maraAt = pick(stash.filter((s) => ['apartment', 'pharmacy', 'police', 'house'].includes(s.role))) || stash[0];
@@ -86,7 +86,7 @@ export class MissionDirector {
     };
     for (const k of Object.keys(r.search)) r.search[k].spots = shuffle(r.search[k].spots);   // which ones are real
     r.words = {
-      breakers: r.breakers.map((n) => SW_NAME[n]).join(' and '),
+      breakerList: r.breakers.map((n) => SW_NAME[n]),
       order: order.map((n) => DIAL[n]).join(' → '),
       mara: named(maraAt),
       fuelAt: [...new Set(fuelA.filter(Boolean).map(named))].join(' and '),
@@ -111,7 +111,14 @@ export class MissionDirector {
     return String(text).replace(/\{(\w+)\}/g, (m, k) => {
       if (k === 'found') return String(this.routes.find((x) => x.step?.clue === 'mara')?.found ?? 0);
       if (k === 'mara' && !this.#knowsMara()) return '???';
-      if (k === 'breakers' && !this.#knows('wiring')) return 'which two? find the diagram, or guess';
+      if (k === 'breakers') {
+        if (!this.#knows('wiring')) return 'find the wiring map first';
+        return w.breakerList.slice(0, Math.min(2, Math.max(1, this.teamSize()))).join(' and ');
+      }
+      if (k === 'holdHow') {
+        const st = this.routes.map((x) => x.step).find((s) => s?.type === 'hold');
+        return st ? this.activePoints(st).map((n) => st.names?.[n] || n).join(' and ') : 'the marked switches';
+      }
       if (k === 'order' && !this.#knows('freq')) return '? → ? → ?';
       return w[k] ?? m;
     });
@@ -202,7 +209,7 @@ export class MissionDirector {
     if (who.every(Boolean)) rt.progress += (dt * bonus) / st.secs;
     else {
       rt.progress -= dt / (st.secs * 2);
-      if (who.some(Boolean)) this.warn = 'Someone must hold the other point at the same time!';
+      if (who.some(Boolean)) this.warn = 'A friend must hold E at the other marker at the same time!';
     }
   }
 
@@ -224,7 +231,7 @@ export class MissionDirector {
     if (!it) { rt.progress = 1; return; }
     const t = it.body.translation();
     if (Math.hypot(t.x - zone.x, t.z - zone.z) < st.radius) { this.g.props.lock(it.id); rt.progress = 1; return; }
-    if (it.holders === 1) this.warn = 'Too heavy for one person: get a teammate to hold E too!';
+    if (it.holders === 1 && this.teamSize() > 1) this.warn = 'Heavy! It moves faster if a friend holds E on it too.';
   }
 
   #defend(rt, st, dt) {
@@ -273,7 +280,7 @@ export class MissionDirector {
     const wrongAt = st.points.find((n, i) => who[i] && !right.includes(n));
     rt.data.wrong = wrongAt ? (rt.data.wrong || 0) + dt : 0;
     if (rt.data.wrong > WRONG_SECS && !rt.data.cool) {
-      this.#alarm(this.site(wrongAt), 'Wrong box! It sparks, and an alarm wails across town.');
+      this.#alarm(this.site(wrongAt), 'Wrong fuse box! An alarm went off and zombies are coming.');
       rt.data.cool = 8;
       rt.progress = Math.max(0, rt.progress - 0.5);
     }
@@ -281,7 +288,7 @@ export class MissionDirector {
     if (right.every((n) => who[st.points.indexOf(n)])) rt.progress += dt / st.secs;
     else {
       rt.progress -= dt / (st.secs * 2);
-      if (who.some(Boolean) && !wrongAt) this.warn = this.#knows('wiring') ? 'Both live boxes must be held at the same time!' : 'Which boxes are live? Find the wiring diagram, or guess…';
+      if (who.some(Boolean) && !wrongAt) this.warn = this.#knows('wiring') ? 'Hold E on both working fuse boxes at the same time (one person each)!' : 'Not sure which boxes work? Find the wiring map first.';
     }
   }
 
@@ -295,7 +302,7 @@ export class MissionDirector {
     const wrong = st.points.some((n, i) => who[i] && n !== want && order.indexOf(n) >= d.k);
     d.wrong = wrong ? d.wrong + dt : 0;
     if (d.wrong > WRONG_SECS) {
-      this.#alarm(this.site(want), 'Wrong dial! The speakers screech and every zombie in town turns around.');
+      this.#alarm(this.site(want), 'Wrong order! The radio made a loud noise and zombies are coming. Start again.');
       Object.assign(d, { k: 0, t: 0, wrong: 0 });
     } else if (who[st.points.indexOf(want)]) {
       d.t += dt;
@@ -397,7 +404,7 @@ export class MissionDirector {
       const pts = st.type === 'hold' ? this.activePoints(st) : st.points;
       pts.forEach((n, i) => {
         const name = st.names?.[n] || 'switch';
-        const action = st.type === 'sequence' ? `turn ${name}` : st.type === 'pick' ? `hold ${name}` : `hold the ${name}. Your team must hold the others at the same time!`;
+        const action = st.type === 'sequence' ? `turn ${name}` : st.type === 'pick' ? `use ${name}` : pts.length > 1 ? `use the ${name} (friends hold the others at the same time)` : `use the ${name}`;
         at(this.site(n), name.toUpperCase(), rt.data.manned?.[i] ? 1 : 2, 'hold', action);
       });
     } else if (st.type === 'search') {
@@ -412,7 +419,7 @@ export class MissionDirector {
       at(this.site(st.zone), 'DROP HERE');
     } else if (st.type === 'heavy') {
       const it = this.g.props.items[this.itemId(st.item)];
-      if (it) { const t = it.body.translation(); at({ x: t.x, z: t.z }, 'BATTERY (2 people)', 0); }
+      if (it) { const t = it.body.translation(); at({ x: t.x, z: t.z }, 'BATTERY', 0); }
       at(this.site(st.zone), 'RADIO TOWER');
     } else if (st.type === 'blast') {
       at(this.site(st.at), 'BLOW IT UP');

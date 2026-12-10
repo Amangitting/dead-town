@@ -155,7 +155,7 @@ function lamp(l, L) {
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.3), mat('#ffdca0', { emissive: '#ffcf80', emissiveIntensity: 2.5 }));
   head.position.set(towardX * 1.3, 5.85, towardZ * 1.3);
   g.add(head);
-  const pool = new THREE.Mesh(new THREE.CircleGeometry(4.5, 24), new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 }));
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(7, 24), new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.8 }));
   pool.rotation.x = -Math.PI / 2;
   pool.position.set(towardX * 1.3, 0.05, towardZ * 1.3);
   g.add(pool);
