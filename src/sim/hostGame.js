@@ -299,7 +299,8 @@ export class HostGame {
         this.events.push({ t: 'downed', pid });
       }
     } else if (p.state === 'down') {
-      p.bleed -= dmg / 3;
+      // Hits while down cost a little time (about a second each), not a big chunk of it.
+      p.bleed -= Math.min(P.downHitCost * 1.5, P.downHitCost * dmg / 12);
     }
     this.events.push({ t: 'hurt', pid, dmg, dx: r2(dx), dz: r2(dz), push });
   }

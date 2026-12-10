@@ -122,7 +122,7 @@ export class ZombieHorde {
   #nearest(zb, targets) {
     let best = null, bd = Infinity;
     for (const p of targets) {
-      const d = (p.x - zb.x) ** 2 + (p.z - zb.z) ** 2 + (p.state === 'down' ? 100 : 0);
+      const d = (p.x - zb.x) ** 2 + (p.z - zb.z) ** 2 + (p.state === 'down' ? 400 : 0);   // a standing player 20 m away is still more interesting than one on the ground
       if (d < bd) { bd = d; best = p; }
     }
     return best;
