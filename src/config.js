@@ -8,7 +8,7 @@ export const CFG = {
   PLAYER: {
     radius: 0.35, halfHeight: 0.55, eye: 1.62,
     walk: 4.2, sprint: 6.8, jump: 5.6, gravity: 18,
-    maxHp: 100, bleedout: 60, downHitCost: 1, lives: 5, respawnDelay: 6, aloneBleed: 10, reviveTime: 3, reviveRange: 2.0, reviveHp: 40, carryRange: 2.2,
+    maxHp: 100, bleedout: 60, downHitCost: 1, lives: 5, respawnDelay: 6, aloneBleed: 10, reviveTime: 10, reviveRange: 2.0, reviveHp: 40, carryRange: 2.2,
     colors: ['#3d8bfd', '#f5a524', '#2fbf71', '#d44fd4'],
     // Speed multiplier by what's in your hands (pose.w): 0 gun on back, 1 rifle, 2 pistol, 3 throwable.
     handSpeed: [1.12, 1.0, 1.06, 1.08],
