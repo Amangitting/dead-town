@@ -50,7 +50,7 @@ export const CFG = {
 
   ROOM_PREFIX: 'deadtown-v1-',
   // Bump when the town, loot or network format changes: players on an older copy are told to refresh.
-  BUILD: 3,
+  BUILD: 4,
   // Relay for phones on mobile data / strict routers (see net/iceServers.js). Empty = STUN only.
   TURN_CREDENTIALS_URL: '',
   // Metered relay (free trial, 500 MB/month, no card: it stops when the quota is used, never bills).

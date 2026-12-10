@@ -50,6 +50,8 @@ export function buildLevel(seed = 1337) {
     tower: { x: 0, z: 44 }, consoleA: { x: -7.5, z: 72 }, consoleB: { x: 7.5, z: 22 },
     valveA: { x: -64, z: -7.5 }, valveB: { x: 64, z: 7.5 }, valveC: { x: -2.5, z: -74 },
     bus: { x: 0, z: 84 },
+    switchC: { x: -60, z: 30 }, radio1: { x: 57, z: 17 }, radio2: { x: 57, z: 17 }, radio3: { x: 57, z: 17 },
+    barricade: { x: 0, z: -90 },
   };
   const nearSite = (x, z, r = 7) => Object.values(L.sites).some((st) => Math.hypot(st.x - x, st.z - z) < r);
 
@@ -131,6 +133,10 @@ export function buildLevel(seed = 1337) {
   S.consoleA = spot(2, L.interiors[2]?.floors ?? 0, 'roof') || S.consoleA;
   S.valveA = spot(4, 0, 'room', 1) || S.valveA;
   S.valveB = spot(3, 1) || S.valveB;
+  S.switchC = spot(4, 0) || S.switchC;                     // third breaker box: the garage
+  // Police radio room (upstairs): three dials, turned in the order the frequency card says.
+  const pol = L.interiors.findIndex((b) => b.role === 'police');
+  ['radio1', 'radio2', 'radio3'].forEach((n, k) => { const at = spot(pol, 1, 'room', k) || spot(pol, 0, 'room', k); if (at) S[n] = { x: at.x + (k - 1) * 1.2, z: at.z, fy: at.fy }; });
   for (const s of Object.values(S)) s.fy ??= 0;
   const inRoom = (p, dx = 0.8) => (p ? [p.x + dx, p.z + 0.5, p.fy] : null);
   const addAt = (type, at, fallback) => (at ? add(type, at[0], at[1], { y: at[2] + restY(type) + 0.03 }) : add(type, ...xz(fallback)));
@@ -150,6 +156,12 @@ export function buildLevel(seed = 1337) {
     const at = spot(n.building, n.floor, 'room', i) || spot(n.building, n.floor, 'hall');
     return at ? { id: i, x: at.x - 0.6, z: at.z - 0.4, fy: at.fy, text: n.text } : null;
   }).filter(Boolean);
+
+  // Hiding places the mission director picks from each match (so items and clues move around):
+  // every room of every building we can enter, plus a few back lots.
+  L.stash = [];
+  L.interiors.forEach((b, bi) => b.rooms.forEach((r) => { if (!r.hall && !r.roof) L.stash.push({ x: r.x + 0.6, z: r.z + 0.4, fy: r.y, bi, role: b.role, name: b.name }); }));
+  for (const [qx, qz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { const p = backLot(qx, qz); L.stash.push({ x: p.x, z: p.z, fy: 0, bi: -1, role: 'lot', name: 'the back lots' }); }
 
   L.loot = placeLoot(L, makeRng(seed + 1), backLot);
 

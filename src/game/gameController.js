@@ -28,14 +28,12 @@ import { InventoryController } from './inventoryController.js';
 import { InventoryView } from '../ui/inventoryView.js';
 import { MapView } from '../ui/mapView.js';
 import { ITEMS } from '../sim/items.js';
-import { MISSIONS } from '../sim/missions.js';
 import { LobbyStage } from '../render/lobbyStage.js';
 import { ResultsView } from '../ui/resultsView.js';
 import { DeathPanel } from '../ui/deathPanel.js';
 
 const P = CFG.PLAYER;
 const AIM_ASSIST = 0.07;     // radians (~4°), touch only
-const HOLD_NAMES = { switchA: 'breaker switch', switchB: 'breaker switch', consoleA: 'radio console', consoleB: 'radio console', valveA: 'gas valve', valveB: 'gas valve', valveC: 'gas valve' };
 const PROP_NAMES = { fuel: 'fuel can', smallcrate: 'box', redbarrel: 'explosive barrel (careful!)' };
 
 export class GameController {
@@ -500,13 +498,7 @@ export class GameController {
   #holdPointNear() {
     const ms = this.view.game?.ms;
     if (!ms?.tg) return null;
-    return ms.tg.find((g) => g[2] === 'HOLD E' && Math.hypot(g[0] - this.player.pos.x, g[1] - this.player.pos.z) < 2.4 && Math.abs((g[4] || 0) - this.player.feetY) < 1.5) || null;
-  }
-
-  #stageInfo() {
-    const ms = this.view.game?.ms;
-    const m = MISSIONS.find((x) => x.name === ms?.m);
-    return m?.stages[(ms?.s ?? 1) - 1] || null;
+    return ms.tg.find((g) => g[5] === 'hold' && Math.hypot(g[0] - this.player.pos.x, g[1] - this.player.pos.z) < 2.4 && Math.abs((g[4] || 0) - this.player.feetY) < 1.5) || null;
   }
 
   #prompt(players) {
@@ -546,10 +538,8 @@ export class GameController {
       return `${touch ? 'Tap ✋' : 'Press G'} to pick up ${def.icon} ${def.name}${loot.count > 1 ? ` ×${loot.count}` : ''}${def.hint ? ` (${def.hint.toLowerCase()})` : ''}`;
     }
     if (this.job?.kind) return `${touch ? `Tap ${this.job.icon}` : 'Press T'} to ${this.job.label}`;
-    if (this.#holdPointNear()) {
-      const name = this.#stageInfo()?.points?.map((n) => HOLD_NAMES[n]).find(Boolean) || 'switch';
-      return `Hold ${useKey} at the ${name}. Your team must hold the others at the same time!`;
-    }
+    const hp = this.#holdPointNear();
+    if (hp) return `Hold ${useKey} to ${hp[6] || 'use this'}`;
     const heavy = this.carry.heavyNear(p.pos);
     if (heavy) return heavy.lifted ? 'Lifting together! Walk to the radio tower' : `Hold ${touch ? 'LIFT' : 'E'}: you need a teammate on it too`;
     const cand = this.carry.candidate(p.pos, p.yaw);

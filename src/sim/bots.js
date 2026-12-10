@@ -162,6 +162,14 @@ export class Bot {
       const d = Math.hypot(t.x - p.x, t.z - p.z);
       if (d > 1.9) out.goal = { x: t.x, z: t.z };
       else { out.hold = true; out.goal = md.site(st.zone); out.speed = 1.9; }
+    } else if (st.type === 'goto') {
+      // Search spots / a place to go: each bot takes a different one; holds E there if asked.
+      const spot = st.at[myIdx % st.at.length];
+      if (spot) {
+        const close = Math.hypot(spot.x - p.x, spot.z - p.z) < 1.4 && Math.abs(feetOf(p.y) - (spot.fy || 0)) < 1;
+        if (!close) out.goal = spot;
+        else if (st.hold) out.hold = true;
+      }
     } else if (st.type === 'defend') {
       const z = md.site(st.zone);
       const a = (myIdx / Math.max(1, bots.length)) * Math.PI * 2;
@@ -174,8 +182,10 @@ export class Bot {
   #waypoint(goal, dt, nav) {
     this.navT -= dt;
     const moved = !this.wayGoal || Math.hypot(this.wayGoal.x - goal.x, this.wayGoal.z - goal.z) > 2;
+    // Stick with a waypoint until it's reached (re-planning every half second made bots flip
+    // between two nodes and stand still); give up on it after 3 s in case it's blocked.
     if (this.navT <= 0 || !this.way || moved) {
-      this.navT = 0.5;
+      this.navT = 3;
       this.wayGoal = { x: goal.x, z: goal.z };
       this.way = nav.next(this.p.x, feetOf(this.p.y), this.p.z, goal.x, goal.fy ?? (goal.y != null ? feetOf(goal.y) : 0), goal.z) || goal;
     }

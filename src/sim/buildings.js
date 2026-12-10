@@ -128,7 +128,10 @@ function buildInterior(b, spec, id, rng, addProp) {
     doors.push({ x: hinge.x, y: y0, z: hinge.z, dir, w: 2 * half, turn, building: id, floor, outside });
   };
 
+  let stairTop = null;
   for (let k = 0; k < floors; k++) {
+    const topFromBelow = stairTop;
+    stairTop = null;
     const y0 = k * FLOOR_H;
     const ground = k === 0;
     // Outer walls (front door and back door on the ground floor).
@@ -158,10 +161,13 @@ function buildInterior(b, spec, id, rng, addProp) {
       }
       const bottom = node(uS0 - 0.7, vm, y0), up = node(uS1 + 0.7, vm, y0 + FLOOR_H);
       links.push([corner, bottom], [bottom, up]);
+      stairTop = up;
     }
     // Rooms: waypoints, furniture.
     const hall = node(hallU, hv - 1.6, y0);
     links.push([hall, corner]);
+    // The top of the stairs from below: the rails round the stair hole block line of sight, so link it by hand.
+    if (topFromBelow != null) links.push([topFromBelow, hall], [topFromBelow, corner]);
     const roomList = [{ u0: -hu + T, u1: uH, hall: true }, ...roomsU.map(([u0, u1]) => ({ u0, u1 }))];
     roomList.forEach((r, i) => {
       const cu = (r.u0 + r.u1) / 2;
@@ -184,7 +190,8 @@ function buildInterior(b, spec, id, rng, addProp) {
   const roofY = floors * FLOOR_H;
   if (spec.roof) {
     holeFloor(boxes, F, hu, hv, roofY, uS0, uS1, lane(floors - 1), floors, 'roof');
-    node(0, 1, roofY);
+    const roofNode = node(0, 1, roofY);
+    if (stairTop != null) links.push([stairTop, roofNode]);
     rooms.push({ floor: floors, y: roofY, ...F.pt(2, 1), roof: true });
   } else {
     boxes.push(F.box(0, 0, hu, hv, roofY - 0.1, 0.1, 'roof', floors));

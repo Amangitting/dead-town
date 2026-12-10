@@ -227,7 +227,7 @@ export class HostGame {
 
   win(ending) {
     this.phase = 'won';
-    this.events.push({ t: 'won', kills: this.kills, time: Math.round(this.time), ending, mission: this.missions.mi + 1, team: this.#team() });
+    this.events.push({ t: 'won', kills: this.kills, time: Math.round(this.time), ending, mission: this.missions.ai + 1, team: this.#team() });
   }
 
   spawnZombie(type, near) {
@@ -261,7 +261,7 @@ export class HostGame {
     const anyAlive = [...this.players.values()].some((p) => p.state === 'alive');
     if (!anyAlive && this.players.size > 0) {
       this.phase = 'over';
-      this.events.push({ t: 'over', mission: this.missions.mi + 1, kills: this.kills, time: Math.round(this.time), team: this.#team() });
+      this.events.push({ t: 'over', mission: this.missions.ai + 1, kills: this.kills, time: Math.round(this.time), team: this.#team() });
     }
   }
 
@@ -386,6 +386,7 @@ export class HostGame {
   /** Blast at a point: zombies, props (chain reactions) and players nearby. B: radius / damage / impulse. */
   explodeAt(x, y, z, byPid, B = CFG.BARREL, propId = null) {
     const t = { x, y, z };
+    this.missions.onBlast(x, z);                 // e.g. blowing the south barricade
     for (const zb of this.zombies.near(t.x, t.z, B.radius)) {
       const d = Math.hypot(zb.x - t.x, zb.z - t.z);
       this.#damageZombie(zb.id, B.damage * (1 - d / B.radius) + 20, zb.x - t.x, zb.z - t.z, this.players.get(byPid), 14, 'boom');

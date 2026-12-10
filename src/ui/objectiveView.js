@@ -18,13 +18,19 @@ export class ObjectiveView {
   /** ms: mission snapshot; project(x, y, z) -> {x, y, behind}; me: {x, z} */
   update(ms, project, me) {
     if (!ms) return this.clear();
-    const key = `${ms.m}|${ms.s}|${ms.text}|${Math.round(ms.p * 100)}|${ms.warn}`;
+    const routes = ms.r || [];
+    const key = `${ms.m}|${ms.text}|${ms.warn}|${ms.hint}|${(ms.cl || []).length}|${routes.map((r) => `${r[0]}${r[1]}${Math.round(r[2] * 20)}`).join()}`;
     if (key !== this.key) {
       this.key = key;
-      const head = ms.mi ? `CHAPTER ${ms.mi}/${ms.mn || 3} · ${ms.m} · STEP ${ms.s}/${ms.n}` : ms.m;
+      const head = ms.mi ? `ACT ${ms.mi}/${ms.mn || 3} · ${ms.m}` : ms.m;
+      // One goal, then every way to reach it ("choose your way"), each with its own progress.
+      const ways = routes.map((r) => `<div class="rt"><b>${esc(r[0])}</b> <span>${esc(r[1])}</span><em>${r[3]}/${r[4]}</em>`
+        + `<div class="pb"><i style="width:${Math.round(r[2] * 100)}%"></i></div></div>`).join('');
+      const last = (ms.cl || []).slice(-1)[0];
       this.box.innerHTML = `<div class="mt">${esc(head)}</div><div class="st">${esc(ms.text)}</div>`
+        + (routes.length > 1 ? '<div class="or">Choose your way:</div>' : '') + ways
         + (ms.warn ? `<div class="warn">⚠ ${esc(ms.warn)}</div>` : ms.hint ? `<div class="warn" style="color:#bbb">${esc(ms.hint)}</div>` : '')
-        + `<div class="pb"><i style="width:${Math.round(ms.p * 100)}%"></i></div>`;
+        + (last ? `<div class="clue">📜 ${esc(last)}</div>` : '');
     }
     this.#markers(ms.tg || [], project, me);
   }

@@ -51,6 +51,17 @@ export class MissionView {
       wheel.position.set(0, 1.05, 0); wheel.rotation.x = Math.PI / 2;
       g.add(wheel);
       box(1.6, 0.25, 0.25, '#7a5a2a', 0, 0.4);
+    } else if (name.startsWith('radio')) {             // police radio dials A / B / C
+      box(0.8, 1.1, 0.5, '#2e3440');
+      const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 16), mat('#d9d2b0'));
+      dial.position.set(0, 0.8, 0.28); dial.rotation.x = Math.PI / 2;
+      g.add(dial);
+      box(0.12, 0.12, 0.02, '#3ad1ff', 0, 1.0, 0.26, { emissive: '#06303a' });
+    } else if (name === 'barricade') {                // army barricade across the south road
+      for (let x = -5.5; x <= 5.5; x += 1.6) box(1.5, 1.1, 0.8, '#8d8a80', x, 0.55);
+      for (let x = -4.8; x <= 4.8; x += 1.6) box(1.3, 0.5, 0.6, '#6b6142', x, 1.35);
+      box(12, 0.08, 0.08, '#b8b8b8', 0, 1.9);
+      this.barricade = g;
     } else if (name === 'bus') {
       box(0.6, 1.2, 0.6, '#c99a2e'); box(0.15, 0.6, 0.15, '#222', 0.2, 1.4);
     }
@@ -74,8 +85,9 @@ export class MissionView {
       b.material.color.set(BEAM_COLORS[g[3]] || BEAM_COLORS[0]);
       b.material.opacity = 0.14 + Math.sin(t * 3 + i) * 0.05;
     });
+    if (this.barricade) this.barricade.visible = !tg.some((g) => String(g[2]).endsWith('GAP'));   // blown open
     const z = ms?.zone;
-    const defend = ms?.text && tg.some((g) => g[2] === 'DEFEND');
+    const defend = ms?.text && tg.some((g) => String(g[2]).endsWith('DEFEND'));
     this.ring.visible = !!(z && defend);
     if (this.ring.visible) {
       this.ring.position.x = z.x;

@@ -73,6 +73,14 @@ button.small { padding: 4px 10px; font-size: 12px; }
 #objective .pb { height: 5px; background: #333; border-radius: 3px; overflow: hidden; margin-top: 5px; }
 #objective .pb i { display: block; height: 100%; background: #f5c26b; }
 #objective .warn { color: #ff8a6a; font-size: 12px; }
+#objective .or { font-size: 11px; opacity: .7; margin-top: 3px; }
+#objective .rt { font-size: 12px; margin-top: 4px; }
+#objective .rt b { color: #f5c26b; font-size: 10px; letter-spacing: 1px; }
+#objective .rt em { float: right; opacity: .6; font-style: normal; font-size: 10px; }
+#objective .rt .pb { height: 3px; margin-top: 2px; }
+#objective .clue { margin-top: 5px; font-size: 11px; color: #d8e8c0; font-style: italic; max-width: 44vw; }
+html.touch #objective .rt { font-size: 11px; }
+html.touch #objective .clue { display: none; }
 #markers { position: absolute; inset: 0; z-index: 0; }
 #center-msg, #prompt { z-index: 2; }
 .marker { position: absolute; transform: translate(-50%, -100%); text-align: center; font-size: 12px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000; white-space: nowrap; }

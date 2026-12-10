@@ -1,193 +1,424 @@
 /**
- * Runs the story chapters (see story.js), built from objectives that one player cannot finish alone:
- *  - hold:    stand at points far apart and hold E at the same time
- *  - deliver: carry items to a zone (a carrier cannot shoot, so others must cover)
- *  - heavy:   two or more players lift and walk a heavy item together
- *  - defend:  keep someone inside a zone while the horde surges
- * Host only. Also decides how many zombies are around.
+ * Runs the story (see story.js). Each act is one goal with several routes; all open routes run side
+ * by side and the team picks by doing. The first route to finish completes the act. Every match the
+ * director re-rolls the setup (where fuel and the battery are, which hiding place holds each clue,
+ * which breakers are live, where Mara is, the dial order, which escape routes are open, the night's
+ * twist), so the same story plays out differently each time. Host only; clients get snapshot().
  */
-import { CHAPTERS, ENDING } from './story.js';
+import { ACTS, TWISTS, CLUES } from './story.js';
 import { locate } from './buildings.js';
 import { feetOf } from './nav.js';
 
-export const MISSIONS = CHAPTERS;
+export const MISSIONS = ACTS;
 
 const HOLD_RANGE = 2.4;
+const SEARCH_SECS = 2;
+const WRONG_SECS = 0.8;            // how long a wrong box/dial must be held before it goes off
+const ALARM_ZOMBIES = 6;
 
 export class MissionDirector {
   constructor(game) {
     this.g = game;
-    this.mi = 0;
-    this.si = 0;
-    this.progress = 0;
-    this.warn = '';
-    this.spawnT = 2;
-    this.awayT = 0;
     this.done = false;
+    this.ai = 0;
+    this.routes = [];
+    this.roll = null;
+    this.clues = [];
+    this.spawnT = 2;
+    this.warn = '';
   }
 
-  get mission() { return MISSIONS[this.mi]; }
-  get stage() { return this.mission?.stages[this.si]; }
-  site(name) { return this.g.level.sites[name]; }
+  get act() { return ACTS[this.ai]; }
+  site(name) { return this.g.level.sites[name] || this.roll?.spots?.[name]; }
   itemId(name) { return this.g.level.items[name]; }
   teamSize() { return [...this.g.players.values()].length; }
+  #alive() { return [...this.g.players.values()].filter((p) => p.state === 'alive'); }
+  #at(p, pt, r) { return Math.hypot(p.x - pt.x, p.z - pt.z) < r && Math.abs(feetOf(p.y) - (pt.fy || 0)) < 1.5; }
+  #push(ev) { this.g.events.push(ev); }
+  #radio(text) { if (text) this.#push({ t: 'radio', text: this.#fill(text) }); }
 
   start() {
-    Object.assign(this, { mi: 0, si: 0, progress: 0, warn: '', spawnT: 4, done: false });
-    this.g.events.push({ t: 'mission', name: this.mission.name, intro: this.mission.intro });
-    this.#radio();
+    this.done = false;
+    this.ai = 0;
+    this.clues = [];
+    this.spawnT = 4;
+    this.#roll();
+    this.#startAct();
+    if (this.roll.twist.text) this.#radio(this.roll.twist.text);
   }
 
-  #radio() { if (this.stage?.radio) this.g.events.push({ t: 'radio', text: this.stage.radio }); }
+  // ---- the roll: what is different this match ----------------------------------------
+  #roll() {
+    const rng = this.g.rng, L = this.g.level;
+    const pick = (arr) => arr[Math.floor(rng.next() * arr.length)];
+    const shuffle = (arr) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const stash = L.stash || [];
+    // Hiding places spread out: a different building/floor each where possible.
+    const spread = (n, filter = () => true) => {
+      const pool = shuffle(stash.filter(filter)), out = [], used = new Set();
+      for (const s of pool) { const k = s.bi < 0 ? `lot${s.x}` : s.bi; if (!used.has(k)) { used.add(k); out.push(s); } if (out.length >= n) return out; }
+      for (const s of pool) { if (!out.includes(s)) out.push(s); if (out.length >= n) break; }
+      return out;
+    };
+    const named = (s) => (s.bi < 0 ? 'the back lots' : `the ${s.name}${s.fy > 1 ? ' (upstairs)' : ''}`);
+    const sw = shuffle(['switchA', 'switchB', 'switchC']);
+    const SW_NAME = { switchA: 'Breaker 1 (corner house)', switchB: 'Breaker 2 (general store)', switchC: 'Breaker 3 (garage)' };
+    const DIAL = { radio1: 'A', radio2: 'B', radio3: 'C' };
+    const order = shuffle(['radio1', 'radio2', 'radio3']);
+    const maraAt = pick(stash.filter((s) => ['apartment', 'pharmacy', 'police', 'house'].includes(s.role))) || stash[0];
+    const police = stash.filter((s) => s.role === 'police');
+    const fuelA = spread(2, (s) => s.role !== 'police');
+    const fuelB = spread(3);
+    const r = {
+      twist: pick(TWISTS),
+      breakers: sw.slice(0, 2),
+      order,
+      maraAt,
+      fuel: { fuel1: fuelA[0], fuel2: fuelA[1], fuel3: fuelB[0], fuel4: fuelB[1], fuel5: fuelB[2] },
+      battery: pick(stash.filter((s) => s.fy < 1)),
+      search: {
+        wiring: { spots: spread(4, (s) => s.role !== 'police'), real: 1 },
+        mara: { spots: spread(5, (s) => s !== maraAt), real: 2 },
+        freq: { spots: [...shuffle(police).slice(0, 2), ...spread(1, (s) => s.role !== 'police')], real: 1 },
+      },
+      open3: shuffle(ACTS[2].routes.map((x) => x.key)).slice(0, ACTS[2].openRoutes ?? 3),
+      spots: { mara: maraAt },
+    };
+    for (const k of Object.keys(r.search)) r.search[k].spots = shuffle(r.search[k].spots);   // which ones are real
+    r.words = {
+      breakers: r.breakers.map((n) => SW_NAME[n]).join(' and '),
+      order: order.map((n) => DIAL[n]).join(' → '),
+      mara: named(maraAt),
+      fuelAt: [...new Set(fuelA.filter(Boolean).map(named))].join(' and '),
+      fuelAt2: [...new Set(fuelB.filter(Boolean).map(named))].join(', '),
+    };
+    this.roll = r;
+    // Move the mission items to this match's hiding places.
+    for (const [name, s] of Object.entries(r.fuel)) this.#place(name, s);
+    this.#place('battery', r.battery);
+  }
 
-  /** Hold points actually required: never more than there are players. */
-  activePoints(st = this.stage) {
-    return st.points.slice(0, Math.max(1, Math.min(st.points.length, this.teamSize())));
+  #place(name, s) {
+    const it = this.g.props.items[this.itemId(name)];
+    if (!it || !s) return;
+    it.body.setTranslation({ x: s.x, y: (s.fy || 0) + it.def.size[1] + 0.05, z: s.z }, true);
+    it.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+  }
+
+  /** {tokens} in story text, from the roll — but only what the team has found out so far. */
+  #fill(text) {
+    const w = this.roll?.words || {};
+    return String(text).replace(/\{(\w+)\}/g, (m, k) => {
+      if (k === 'found') return String(this.routes.find((x) => x.step?.clue === 'mara')?.found ?? 0);
+      if (k === 'mara' && !this.#knowsMara()) return '???';
+      if (k === 'breakers' && !this.#knows('wiring')) return 'which two? find the diagram, or guess';
+      if (k === 'order' && !this.#knows('freq')) return '? → ? → ?';
+      return w[k] ?? m;
+    });
+  }
+
+  #knows(clue) { return this.clues.some((c) => c.k === clue); }
+  #knowsMara() { return this.#knows('mara') || this.routes.some((x) => x.key === 'trace' && x.si >= 2); }
+
+  // ---- acts and routes --------------------------------------------------------------
+  #startAct() {
+    const act = this.act;
+    const open = this.ai === 2 ? act.routes.filter((x) => this.roll.open3.includes(x.key)) : act.routes;
+    this.routes = open.map((def) => ({ key: def.key, def, si: 0, progress: 0, data: {}, found: 0, get step() { return this.def.steps[this.si]; } }));
+    this.#push({ t: 'mission', name: act.name, intro: act.intro });
+    this.#radio(act.radio);
+    if (act.blocked) for (const rt of act.routes) if (!this.roll.open3.includes(rt.key)) this.#radio(act.blocked[rt.key]);
   }
 
   update(dt) {
     if (this.done) return;
-    const st = this.stage;
     this.warn = '';
-    const fn = { reach: this.#reach, hold: this.#hold, deliver: this.#deliver, heavy: this.#heavy, defend: this.#defend }[st.type];
-    fn.call(this, st, dt);
-    this.progress = Math.max(0, Math.min(1, this.progress));
-    if (this.progress >= 1) this.#advance();
+    for (const rt of this.routes) {
+      const st = rt.step;
+      const fn = {
+        reach: this.#reach, goto: this.#goto, hold: this.#hold, deliver: this.#deliver, heavy: this.#heavy, defend: this.#defend,
+        search: this.#search, pick: this.#pick, sequence: this.#sequence, blast: this.#blast,
+      }[st.type];
+      fn.call(this, rt, st, dt);
+      rt.progress = Math.max(0, Math.min(1, rt.progress));
+      if (rt.progress >= 1 && this.#nextStep(rt)) return;
+    }
     this.#spawn(dt);
   }
 
-  #alive() { return [...this.g.players.values()].filter((p) => p.state === 'alive'); }
+  /** A route moved on; returns true when it finished the whole act. */
+  #nextStep(rt) {
+    this.#push({ t: 'stage', mission: this.act.name, text: this.#fill(rt.step.text) });
+    this.g.respawnDead();
+    rt.si += 1;
+    rt.progress = 0;
+    rt.data = {};
+    if (rt.si < rt.def.steps.length) { this.#radio(rt.step.radio); return false; }
+    this.#radio(this.act.done?.[rt.key]);
+    this.ai += 1;
+    if (this.ai >= ACTS.length) { this.done = true; this.g.win(ACTS[ACTS.length - 1].done?.[rt.key] || ''); return true; }
+    this.#startAct();
+    return true;
+  }
 
-  /** Everyone alive has to get there: nobody gets left on the street. */
-  #reach(st) {
+  // ---- step types --------------------------------------------------------------------
+  #reach(rt, st) {
     const b = this.g.level.interiors[st.building];
     const alive = this.#alive();
-    if (!b) { this.progress = 1; return; }
-    if (!alive.length) return;               // a wiped squad must not "finish" the step (that revived everyone)
-    const inside = alive.filter((p) => {
-      const w = locate([b], p.x, feetOf(p.y), p.z);
-      return w && (!st.roof || w.floor === b.floors);
-    }).length;
-    this.progress = inside / alive.length;
+    if (!b) { rt.progress = 1; return; }
+    if (!alive.length) return;
+    const inside = alive.filter((p) => { const w = locate([b], p.x, feetOf(p.y), p.z); return w && (!st.roof || w.floor === b.floors); }).length;
+    rt.progress = inside / alive.length;
     if (inside && inside < alive.length) this.warn = `${alive.length - inside} still outside. Wait for your team!`;
   }
 
-  #at(p, pt, r) { return Math.hypot(p.x - pt.x, p.z - pt.z) < r && Math.abs(feetOf(p.y) - (pt.fy || 0)) < 1.5; }
+  #goto(rt, st) {
+    const pt = this.site(st.at);
+    const alive = this.#alive();
+    if (!pt || !alive.length) return;
+    const there = alive.filter((p) => this.#at(p, pt, st.r)).length;
+    rt.progress = st.all ? there / alive.length : there ? 1 : 0;
+    if (st.all && there && there < alive.length) this.warn = `${alive.length - there} still not here. Nobody gets left behind!`;
+  }
 
-  #hold(st, dt) {
-    const pts = this.activePoints(st).map((n) => this.site(n));
+  /** Hold points actually required: never more than there are players. */
+  activePoints(st) { return st.points.slice(0, Math.max(1, Math.min(st.points.length, this.teamSize()))); }
+
+  /** Which alive player is holding E at each point (one person per point). */
+  #holders(points) {
     const used = new Set();
-    this.manned = pts.map((pt) => {
-      const who = this.#alive().find((p) => !used.has(p.id) && p.e && this.#at(p, pt, HOLD_RANGE));
+    return points.map((n) => {
+      const pt = this.site(n);
+      const who = pt && this.#alive().find((p) => !used.has(p.id) && p.e && this.#at(p, pt, HOLD_RANGE));
       if (who) used.add(who.id);
       return who || null;
     });
-    // Wrenches speed it up: the slowest of the people holding decides.
-    const bonus = Math.min(...this.manned.map((p) => (p ? this.g.survival?.holdBonus(p.id) ?? 1 : 1)));
-    this.manned = this.manned.map(Boolean);
-    if (this.manned.every(Boolean)) this.progress += (dt * bonus) / st.secs;
+  }
+
+  #hold(rt, st, dt) {
+    const who = this.#holders(this.activePoints(st));
+    const bonus = Math.min(...who.map((p) => (p ? this.g.survival?.holdBonus(p.id) ?? 1 : 1)));
+    rt.data.manned = who.map(Boolean);
+    if (who.every(Boolean)) rt.progress += (dt * bonus) / st.secs;
     else {
-      this.progress -= dt / (st.secs * 2);
-      if (this.manned.some(Boolean)) this.warn = 'Someone must hold the other point at the same time!';
+      rt.progress -= dt / (st.secs * 2);
+      if (who.some(Boolean)) this.warn = 'Someone must hold the other point at the same time!';
     }
   }
 
-  #deliver(st, dt) {
+  #deliver(rt, st) {
     const zone = this.site(st.zone);
     let n = 0;
     for (const name of st.items) {
       const it = this.g.props.items[this.itemId(name)];
-      if (it.locked) { n++; continue; }
+      if (!it || it.locked) { n++; continue; }
       const t = it.body.translation();
-      if (!it.carrier && Math.hypot(t.x - zone.x, t.z - zone.z) < st.radius) { this.g.props.lock(it.id); n++; this.g.events.push({ t: 'delivered' }); }
+      if (!it.carrier && Math.hypot(t.x - zone.x, t.z - zone.z) < st.radius) { this.g.props.lock(it.id); n++; this.#push({ t: 'delivered' }); }
     }
-    this.progress = n / st.items.length;
-    void dt;
+    rt.progress = n / st.items.length;
   }
 
-  #heavy(st, dt) {
+  #heavy(rt, st) {
     const zone = this.site(st.zone);
     const it = this.g.props.items[this.itemId(st.item)];
+    if (!it) { rt.progress = 1; return; }
     const t = it.body.translation();
-    const d = Math.hypot(t.x - zone.x, t.z - zone.z);
-    if (d < st.radius) { this.g.props.lock(it.id); this.progress = 1; return; }
-    this.progress = Math.max(this.progress, 1 - Math.min(1, d / 120)) * 0.999;
+    if (Math.hypot(t.x - zone.x, t.z - zone.z) < st.radius) { this.g.props.lock(it.id); rt.progress = 1; return; }
     if (it.holders === 1) this.warn = 'Too heavy for one person: get a teammate to hold E too!';
-    void dt;
   }
 
-  #defend(st, dt) {
+  #defend(rt, st, dt) {
     const zone = this.site(st.zone);
     const inside = this.#alive().some((p) => this.#at(p, zone, st.radius));
-    if (inside) { this.progress += dt / st.secs; this.awayT = 0; }
-    else { this.awayT += dt; this.progress -= dt / (st.secs * 3); this.warn = 'Nobody is in the zone! Get back!'; }
+    if (inside) rt.progress += dt / st.secs;
+    else if (rt.progress > 0) { rt.progress -= dt / (st.secs * 3); this.warn = 'Nobody is in the zone! Get back!'; }
   }
 
-  #advance() {
-    this.g.events.push({ t: 'stage', mission: this.mission.name, text: this.stage.text });
-    this.g.respawnDead();
-    this.progress = 0;
-    this.si += 1;
-    if (this.si >= this.mission.stages.length) {
-      this.si = 0;
-      this.mi += 1;
-      if (this.mi >= MISSIONS.length) { this.done = true; this.g.win(ENDING); return; }
-      this.g.events.push({ t: 'mission', name: this.mission.name, intro: this.mission.intro });
+  /** Hold E at hiding places; the rolled ones hold the clue(s). */
+  #search(rt, st, dt) {
+    const S = this.roll.search[st.clue];
+    const spots = S.spots.slice(0, st.count);
+    const need = st.finds || 1;
+    rt.data.t ??= spots.map(() => 0);
+    rt.data.done ??= spots.map(() => false);
+    spots.forEach((s, i) => {
+      if (rt.data.done[i] || rt.found >= need) return;
+      const who = this.#alive().find((p) => p.e && this.#at(p, s, 1.8));
+      rt.data.t[i] = who ? rt.data.t[i] + dt : Math.max(0, rt.data.t[i] - dt);
+      if (rt.data.t[i] < SEARCH_SECS) return;
+      rt.data.done[i] = true;
+      if (i < S.real) this.#clue(rt, st);
+      else this.#push({ t: 'searched', pid: who?.id, text: 'Nothing useful here.' });
+    });
+    // Searched everywhere and missed (a real spot was unreachable): the last clue turns up anyway.
+    if (rt.found < need && rt.data.done.every(Boolean)) while (rt.found < need) this.#clue(rt, st);
+    rt.progress = rt.found >= need ? 1 : Math.min(0.99, (rt.found + Math.max(0, ...rt.data.t.filter((_, i) => !rt.data.done[i])) / SEARCH_SECS * 0.5) / need);
+  }
+
+  #clue(rt, st) {
+    rt.found += 1;
+    const src = CLUES[st.clue];
+    const w = this.roll.words;
+    const text = (Array.isArray(src) ? src[(rt.found - 1) % src.length] : src).replace(/\{(\w+)\}/g, (m, k) => w[k] ?? m);
+    this.clues.push({ k: st.clue, text });
+    this.#push({ t: 'clue', text });
+  }
+
+  /** Hold the right boxes together; holding a wrong one sets off an alarm (a horde comes). */
+  #pick(rt, st, dt) {
+    const need = Math.min(st.need, Math.max(1, this.teamSize()));
+    const right = this.roll.breakers.slice(0, need);
+    const who = this.#holders(st.points);
+    rt.data.cool = Math.max(0, (rt.data.cool || 0) - dt);
+    const wrongAt = st.points.find((n, i) => who[i] && !right.includes(n));
+    rt.data.wrong = wrongAt ? (rt.data.wrong || 0) + dt : 0;
+    if (rt.data.wrong > WRONG_SECS && !rt.data.cool) {
+      this.#alarm(this.site(wrongAt), 'Wrong box! It sparks, and an alarm wails across town.');
+      rt.data.cool = 8;
+      rt.progress = Math.max(0, rt.progress - 0.5);
     }
-    this.#radio();
+    rt.data.manned = st.points.map((n, i) => !!who[i]);
+    if (right.every((n) => who[st.points.indexOf(n)])) rt.progress += dt / st.secs;
+    else {
+      rt.progress -= dt / (st.secs * 2);
+      if (who.some(Boolean) && !wrongAt) this.warn = this.#knows('wiring') ? 'Both live boxes must be held at the same time!' : 'Which boxes are live? Find the wiring diagram, or guess…';
+    }
+  }
+
+  /** Turn the dials one after another in the rolled order; a wrong dial resets it with a screech. */
+  #sequence(rt, st, dt) {
+    const order = this.roll.order;
+    const d = rt.data;
+    d.k ??= 0; d.t ??= 0; d.wrong ??= 0;
+    const who = this.#holders(st.points);
+    const want = order[d.k];
+    const wrong = st.points.some((n, i) => who[i] && n !== want && order.indexOf(n) >= d.k);
+    d.wrong = wrong ? d.wrong + dt : 0;
+    if (d.wrong > WRONG_SECS) {
+      this.#alarm(this.site(want), 'Wrong dial! The speakers screech and every zombie in town turns around.');
+      Object.assign(d, { k: 0, t: 0, wrong: 0 });
+    } else if (who[st.points.indexOf(want)]) {
+      d.t += dt;
+      if (d.t >= st.secs) { d.k += 1; d.t = 0; this.#push({ t: 'dial', k: d.k }); }
+    } else d.t = Math.max(0, d.t - dt);
+    d.manned = st.points.map((n) => order.indexOf(n) < d.k);
+    rt.progress = (d.k + d.t / st.secs) / order.length;
+    if (!this.#knows('freq') && who.some(Boolean)) this.warn = 'Without the frequency card you are guessing the order…';
+  }
+
+  #blast(rt) { if (rt.data.boom) rt.progress = 1; }
+
+  /** Any explosion (grenade, barrel): the host calls this. */
+  onBlast(x, z) {
+    for (const rt of this.routes) {
+      const st = rt.step;
+      if (st?.type !== 'blast') continue;
+      const pt = this.site(st.at);
+      if (pt && Math.hypot(x - pt.x, z - pt.z) < st.r) { rt.data.boom = true; this.#alarm(pt, null, 10); }
+    }
+  }
+
+  #alarm(pt, text, n = ALARM_ZOMBIES) {
+    if (text) this.#push({ t: 'alarm', text, x: pt?.x, z: pt?.z });
+    for (let i = 0; i < n; i++) this.g.spawnZombie(this.g.rng.next() < 0.3 ? 'runner' : 'walker', pt);
+  }
+
+  // ---- bots ----------------------------------------------------------------------------
+  /** The step bots should help with: the route furthest along, shaped like the simple step types. */
+  get stage() {
+    if (this.done || !this.routes.length) return null;
+    const rt = [...this.routes].sort((a, b) => (b.si + b.progress) / b.def.steps.length - (a.si + a.progress) / a.def.steps.length)[0];
+    const st = rt.step;
+    if (st.type === 'search') {
+      const spots = this.roll.search[st.clue].spots.slice(0, st.count);
+      const left = spots.filter((_, i) => !rt.data.done?.[i]);
+      return left.length ? { type: 'goto', at: left, hold: true } : null;
+    }
+    if (st.type === 'pick') return this.#knows('wiring') ? { type: 'hold', points: this.roll.breakers } : null;
+    if (st.type === 'sequence') return this.#knows('freq') ? { type: 'hold', points: [this.roll.order[rt.data.k || 0]] } : null;
+    if (st.type === 'goto') return st.at === 'mara' && !this.#knowsMara() ? null : { type: 'goto', at: [this.site(st.at)], hold: false };
+    if (st.type === 'blast') return null;
+    return st;
   }
 
   // ---- the horde ---------------------------------------------------------------------
   #spawn(dt) {
-    const st = this.stage;
-    const surge = st.type === 'defend' ? st.surge : st.type === 'hold' ? 1.4 : 1;
+    const tw = this.roll?.twist || {};
+    const defend = this.routes.find((r) => r.step?.type === 'defend');
+    const busy = this.routes.some((r) => ['hold', 'pick', 'sequence'].includes(r.step?.type));
+    const surge = defend ? defend.step.surge : busy ? 1.4 : 1;
     const team = 0.5 + 0.125 * this.teamSize();
-    const target = Math.min(this.g.maxZombies, Math.round((12 + this.mi * 6) * surge * team));
+    const target = Math.min(this.g.maxZombies, Math.round((12 + this.ai * 6) * surge * team * (tw.count || 1)));
     this.spawnT -= dt;
     if (this.spawnT > 0 || this.g.zombies.count >= target) return;
-    this.spawnT = Math.max(0.2, 0.85 - this.mi * 0.15 - (surge - 1) * 0.2);
-    const near = st.type === 'defend' ? this.site(st.zone) : null;
-    this.g.spawnZombie(this.#type(st), near);
+    this.spawnT = Math.max(0.2, 0.85 - this.ai * 0.15 - (surge - 1) * 0.2);
+    this.g.spawnZombie(this.#type(defend?.step), defend ? this.site(defend.step.zone) : null);
   }
 
   #type(st) {
+    const tw = this.roll?.twist || {};
     const r = this.g.rng.next();
-    const brute = st.brutes ? 0.15 : this.mi >= 1 ? 0.06 : 0.02;
+    const brute = (st?.brutes ? 0.15 : this.ai >= 1 ? 0.06 : 0.02) + (tw.brutes || 0);
     if (r < brute) return 'brute';
-    if (r > 1 - (0.25 + this.mi * 0.12)) return 'runner';
+    if (r > 1 - (0.25 + this.ai * 0.12 + (tw.runners || 0))) return 'runner';
     return 'walker';
   }
 
   // ---- what the players see ---------------------------------------------------------
-  /** Objective tracker + map markers: { m, s, n, text, hint, p, warn, tg: [[x, z, label, state]] } */
+  /**
+   * { m, mi, mn, text, r: [[route, step text, pct, stepNo, steps]], p, warn, hint, cl: [clue texts],
+   *   tg: [[x, z, label, state(0 item|1 done|2 todo), fy, kind('hold'|''), action]], zone }
+   */
   snapshot() {
-    if (this.done) return { m: 'ESCAPED', s: 3, n: 3, text: 'You made it out together!', p: 1, tg: [] };
-    const total = MISSIONS.length;
-    const st = this.stage, tg = [];
+    const cl = this.clues.map((c) => c.text);
+    if (this.done) return { m: 'ESCAPED', mi: ACTS.length, mn: ACTS.length, text: 'You made it out together!', p: 1, r: [], tg: [], cl };
+    const tg = [], r = [];
+    let zone = null;
+    for (const rt of this.routes) {
+      const st = rt.step;
+      r.push([rt.def.name, this.#fill(st.text), Math.round(rt.progress * 100) / 100, rt.si + 1, rt.def.steps.length]);
+      this.#markers(rt, st, rt.def.name, tg);
+      if (st.type === 'defend' && !zone) zone = { ...this.site(st.zone), r: st.radius };
+    }
+    const best = Math.max(0, ...this.routes.map((x) => x.progress));
+    const hint = this.routes.map((x) => x.step.hint).filter(Boolean).map((h) => this.#fill(h)).join(' · ');
+    return { m: this.act.name, mi: this.ai + 1, mn: ACTS.length, text: this.act.goal, r, p: Math.round(best * 100) / 100, warn: this.warn, hint, tg, zone, cl };
+  }
+
+  #markers(rt, st, tag, tg) {
+    const label = (s) => `${tag}: ${s}`;
+    const at = (pt, text, state = 2, kind = '', action = '') => { if (pt) tg.push([r1(pt.x), r1(pt.z), label(text), state, r1(pt.fy || 0), kind, action]); };
     if (st.type === 'reach') {
       const b = this.g.level.interiors[st.building];
-      if (b) {
-        const roof = st.roof && b.rooms.find((r) => r.roof);
-        tg.push(roof ? [r1(roof.x), r1(roof.z), 'ROOF', 2, roof.y] : [r1(b.entrance.x), r1(b.entrance.z), b.name.toUpperCase(), 2, 0]);
-      }
-    } else if (st.type === 'hold') {
-      this.activePoints(st).forEach((n, i) => { const s = this.site(n); tg.push([s.x, s.z, 'HOLD E', this.manned?.[i] ? 1 : 2, s.fy || 0]); });
+      if (b) at(b.entrance, b.name.toUpperCase());
+    } else if (st.type === 'goto') {
+      if (!(st.at === 'mara' && !this.#knowsMara())) at(this.site(st.at), st.mark || 'GO');
+    } else if (st.type === 'hold' || st.type === 'pick' || st.type === 'sequence') {
+      const pts = st.type === 'hold' ? this.activePoints(st) : st.points;
+      pts.forEach((n, i) => {
+        const name = st.names?.[n] || 'switch';
+        const action = st.type === 'sequence' ? `turn ${name}` : st.type === 'pick' ? `hold ${name}` : `hold the ${name}. Your team must hold the others at the same time!`;
+        at(this.site(n), name.toUpperCase(), rt.data.manned?.[i] ? 1 : 2, 'hold', action);
+      });
+    } else if (st.type === 'search') {
+      this.roll.search[st.clue].spots.slice(0, st.count).forEach((s, i) => { if (!rt.data.done?.[i]) at(s, st.mark || 'SEARCH', 2, 'hold', 'search here'); });
     } else if (st.type === 'deliver') {
       for (const name of st.items) {
         const it = this.g.props.items[this.itemId(name)];
-        if (it.locked) continue;
+        if (!it || it.locked) continue;
         const t = it.body.translation();
-        tg.push([r1(t.x), r1(t.z), it.carrier ? 'CARRIED' : 'FUEL', it.carrier ? 1 : 0, r1(Math.max(0, t.y - 0.3))]);
+        at({ x: t.x, z: t.z, fy: Math.max(0, t.y - 0.3) }, it.carrier ? 'CARRIED' : 'FUEL', it.carrier ? 1 : 0);
       }
-      const z = this.site(st.zone); tg.push([z.x, z.z, 'DROP HERE', 2]);
+      at(this.site(st.zone), 'DROP HERE');
     } else if (st.type === 'heavy') {
-      const t = this.g.props.items[this.itemId(st.item)].body.translation();
-      tg.push([r1(t.x), r1(t.z), 'BATTERY (2 people)', 0]);
-      const z = this.site(st.zone); tg.push([z.x, z.z, 'RADIO TOWER', 2]);
-    } else {
-      const z = this.site(st.zone); tg.push([z.x, z.z, 'DEFEND', 2]);
+      const it = this.g.props.items[this.itemId(st.item)];
+      if (it) { const t = it.body.translation(); at({ x: t.x, z: t.z }, 'BATTERY (2 people)', 0); }
+      at(this.site(st.zone), 'RADIO TOWER');
+    } else if (st.type === 'blast') {
+      at(this.site(st.at), 'BLOW IT UP');
+    } else if (st.type === 'defend') {
+      at(this.site(st.zone), 'DEFEND');
     }
-    return { m: this.mission.name, s: this.si + 1, n: this.mission.stages.length, mi: this.mi + 1, mn: total, text: st.text, hint: st.hint || '', p: Math.round(this.progress * 100) / 100, warn: this.warn, tg, zone: st.zone ? { ...this.site(st.zone), r: st.radius } : null };
   }
 }
 

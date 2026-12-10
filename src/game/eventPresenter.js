@@ -39,6 +39,10 @@ export class EventPresenter {
         break;
       case 'delivered': g.sfx?.pickup(); g.hud.feed('⛽ Fuel delivered!'); break;
       case 'radio': g.hud.radio(ev.text); g.sfx?.radio(); break;
+      case 'clue': g.hud.message('📜 CLUE FOUND', 2.5); g.hud.radio(ev.text, 12); g.sfx?.chime(); break;
+      case 'searched': if (ev.pid === g.localId) g.hud.feed(`🔍 ${ev.text}`); break;
+      case 'alarm': g.hud.message(`⚠ ${ev.text}`, 3.5); if (g.effects) g.effects.shake = Math.max(g.effects.shake || 0, 0.4); break;
+      case 'dial': g.hud.feed(`📻 Dial ${ev.k}/3 set`); g.sfx?.pickup(); break;
       case 'won':
         g.hud.message(`YOU ESCAPED! · ${ev.kills} kills · ${Math.floor(ev.time / 60)}m ${ev.time % 60}s`, 10);
         if (ev.ending) g.hud.radio(ev.ending, 14);
