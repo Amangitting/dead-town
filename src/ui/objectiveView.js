@@ -4,35 +4,64 @@
  */
 const $ = (id) => document.getElementById(id);
 const MARK_STATE = ['', 'done', 'need'];
+const MAX_MARKS = 3;
 
 export class ObjectiveView {
-  constructor() {
+  /** onOpen(): the player tapped the tracker (opens the journal) */
+  constructor({ onOpen } = {}) {
     this.box = $('objective');
     this.layer = $('markers');
     this.key = '';
     this.marks = [];
+    this.track = null;          // route name whose markers show on screen (null: the nearest few)
+    this.clueCount = 0;
+    this.newClue = 0;           // seconds the "new clue" line stays up
+    this.box.addEventListener('click', () => onOpen?.());
   }
 
   clear() { this.box.innerHTML = ''; this.layer.innerHTML = ''; this.marks = []; this.key = ''; }
 
-  /** ms: mission snapshot; project(x, y, z) -> {x, y, behind}; me: {x, z} */
-  update(ms, project, me) {
+  /** Show only this route's markers (null: nearest ones from every route). */
+  setTrack(name) { this.track = name; this.key = ''; }
+
+  /**
+   * Small tracker: the act and one line (a warning, the tracked way, or how many ways there are).
+   * The detail lives in the journal. ms: mission snapshot; project(x,y,z) -> {x,y,behind}; me: {x,z,fy}
+   */
+  update(ms, project, me, dt = 0) {
     if (!ms) return this.clear();
-    const routes = ms.r || [];
-    const key = `${ms.m}|${ms.text}|${ms.warn}|${ms.hint}|${(ms.cl || []).length}|${routes.map((r) => `${r[0]}${r[1]}${Math.round(r[2] * 20)}`).join()}`;
+    const routes = ms.r || [], clues = (ms.cl || []).length;
+    if (clues > this.clueCount) this.newClue = 6;
+    this.clueCount = clues;
+    this.newClue = Math.max(0, this.newClue - dt);
+    const tracked = routes.find((r) => r[0] === this.track);
+    const best = tracked || routes.reduce((a, r) => (!a || r[2] > a[2] ? r : a), null);
+    const line = ms.warn ? `⚠ ${ms.warn}`
+      : this.newClue > 0 ? '📜 New clue found. Tap to read'
+      : tracked ? `${tracked[0]}: ${tracked[1]}`
+      : routes.length > 1 ? `${routes.length} ways to do it. Tap to choose`
+      : best ? best[1] : ms.text;
+    const pct = best ? best[2] : 0;
+    const key = `${ms.m}|${line}|${Math.round(pct * 20)}`;
     if (key !== this.key) {
       this.key = key;
       const head = ms.mi ? `ACT ${ms.mi}/${ms.mn || 3} · ${ms.m}` : ms.m;
-      // One goal, then every way to reach it ("choose your way"), each with its own progress.
-      const ways = routes.map((r) => `<div class="rt"><b>${esc(r[0])}</b> <span>${esc(r[1])}</span><em>${r[3]}/${r[4]}</em>`
-        + `<div class="pb"><i style="width:${Math.round(r[2] * 100)}%"></i></div></div>`).join('');
-      const last = (ms.cl || []).slice(-1)[0];
-      this.box.innerHTML = `<div class="mt">${esc(head)}</div><div class="st">${esc(ms.text)}</div>`
-        + (routes.length > 1 ? '<div class="or">Choose your way:</div>' : '') + ways
-        + (ms.warn ? `<div class="warn">⚠ ${esc(ms.warn)}</div>` : ms.hint ? `<div class="warn" style="color:#bbb">${esc(ms.hint)}</div>` : '')
-        + (last ? `<div class="clue">📜 ${esc(last)}</div>` : '');
+      this.box.innerHTML = `<div class="mt">${esc(head)} <span class="more">▾</span></div>`
+        + `<div class="st${ms.warn ? ' warn' : ''}">${esc(line)}</div>`
+        + (best ? `<div class="pb"><i style="width:${Math.round(pct * 100)}%"></i></div>` : '');
     }
-    this.#markers(ms.tg || [], project, me);
+    this.#markers(this.#pick(ms.tg || [], me), project, me);
+  }
+
+  /** Markers on screen: the tracked way's, or the closest few still to do (all of them are on the map). */
+  #pick(targets, me) {
+    if (this.track) {
+      const mine = targets.filter((t) => String(t[2]).startsWith(`${this.track}:`));
+      if (mine.length) return mine;
+    }
+    const todo = targets.filter((t) => t[3] !== 1);
+    const far = (t) => Math.hypot(t[0] - me.x, t[1] - me.z);
+    return todo.sort((a, b) => far(a) - far(b)).slice(0, MAX_MARKS);
   }
 
   #markers(targets, project, me) {

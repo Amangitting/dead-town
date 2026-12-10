@@ -42,7 +42,8 @@ export class AnimatedCharacter {
     const gun = new THREE.Group();
     const dark = new THREE.MeshStandardMaterial({ color: '#1d1f22', roughness: 0.5, metalness: 0.6 });
     const wood = new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.8 });
-    const part = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; gun.add(o); return o; };
+    this.owned.push(dark, wood);
+    const part = (w, h, d, m, x, y, z) => { const geo = new THREE.BoxGeometry(w, h, d); this.owned.push(geo); const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; gun.add(o); return o; };
     part(0.06, 0.09, 0.5, dark, 0, 0, 0.1);          // body
     part(0.025, 0.025, 0.3, dark, 0, 0.02, 0.48);    // barrel
     part(0.05, 0.1, 0.2, wood, 0, -0.02, -0.25);     // stock
@@ -60,6 +61,7 @@ export class AnimatedCharacter {
 
   constructor({ root: model, clips }, height, tint, tintAmount) {
     this.root = new THREE.Group();          // placed by the caller (feet position, yaw)
+    this.owned = [];                        // GPU resources made just for this character (freed in dispose)
     this.pose = new THREE.Group();          // crouch / prone / lying adjustments
     this.root.add(this.pose);
     this.pose.add(model);
@@ -71,6 +73,7 @@ export class AnimatedCharacter {
         if (!o.isMesh) return;
         o.material = o.material.clone();
         o.material.color.lerp(col, tintAmount);
+        this.owned.push(o.material);
       });
     }
     this.mixer = new THREE.AnimationMixer(model);
@@ -163,7 +166,15 @@ export class AnimatedCharacter {
     return this.gaitNow || 'idle';
   }
 
-  dispose() { this.mixer.stopAllAction(); this.root.removeFromParent(); }
+  /** Remove from the scene and free everything this copy put on the GPU (shared model data stays). */
+  dispose() {
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.model);
+    this.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); });   // per-copy bone texture
+    for (const r of this.owned) r.dispose();
+    this.owned.length = 0;
+    this.root.removeFromParent();
+  }
 }
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

@@ -39,6 +39,7 @@ export class HostSession extends Emitter {
     room.on('leave', (id) => {
       this.game.removePlayer(id);
       this.names.delete(id);
+      this.sentInv?.delete(id);
       this.#broadcastRoster();
     });
     room.on('error', (e) => this.emit('error', e));

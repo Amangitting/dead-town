@@ -60,27 +60,19 @@ button.small { padding: 4px 10px; font-size: 12px; }
 #vitals .bar.boost i { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(0,0,0,.7); }
 #vitals .bar.boost i:nth-of-type(1) { left: 20%; } #vitals .bar.boost i:nth-of-type(2) { left: 60%; } #vitals .bar.boost i:nth-of-type(3) { left: 90%; }
 #ammo { margin-top: 6px; font-size: 22px; font-weight: 700; text-shadow: 0 1px 3px #000; }
-#mic-state { position: absolute; right: 18px; bottom: 18px; padding: 6px 10px; background: rgba(0,0,0,.5); border-radius: 8px; font-size: 13px; }
+#mic-state { pointer-events: auto; cursor: pointer; user-select: none; position: absolute; right: 18px; bottom: 18px; padding: 6px 10px; background: rgba(0,0,0,.5); border-radius: 8px; font-size: 13px; }
 #mic-state.live { box-shadow: 0 0 0 2px #5ee36b; }
 #click-to-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, 60px); padding: 14px 20px; background: rgba(0,0,0,.65); border-radius: 10px; text-align: center; font-size: 20px; pointer-events: auto; cursor: pointer; }
 #click-to-play small { font-size: 12px; color: #bbb; }
 
 /* ---------- objective tracker, markers, kill feed ---------- */
-#objective { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); min-width: 260px; max-width: 46vw; padding: 8px 14px; background: rgba(0,0,0,.55); border-left: 3px solid #f5c26b; border-radius: 8px; font-size: 14px; text-align: left; }
+#objective { position: fixed; z-index: 7; pointer-events: auto; cursor: pointer; top: 12px; left: 50%; transform: translateX(-50%); min-width: 260px; max-width: 46vw; padding: 6px 12px; background: rgba(0,0,0,.55); border-left: 3px solid #f5c26b; border-radius: 8px; font-size: 14px; text-align: left; }
 #objective:empty { display: none; }
 #objective .mt { font-size: 11px; letter-spacing: 2px; color: #f5c26b; }
 #objective .st { font-weight: 700; margin: 2px 0; }
-#objective .pb { height: 5px; background: #333; border-radius: 3px; overflow: hidden; margin-top: 5px; }
+#objective .pb { height: 3px; background: #333; border-radius: 3px; overflow: hidden; margin-top: 5px; }
 #objective .pb i { display: block; height: 100%; background: #f5c26b; }
 #objective .warn { color: #ff8a6a; font-size: 12px; }
-#objective .or { font-size: 11px; opacity: .7; margin-top: 3px; }
-#objective .rt { font-size: 12px; margin-top: 4px; }
-#objective .rt b { color: #f5c26b; font-size: 10px; letter-spacing: 1px; }
-#objective .rt em { float: right; opacity: .6; font-style: normal; font-size: 10px; }
-#objective .rt .pb { height: 3px; margin-top: 2px; }
-#objective .clue { margin-top: 5px; font-size: 11px; color: #d8e8c0; font-style: italic; max-width: 44vw; }
-html.touch #objective .rt { font-size: 11px; }
-html.touch #objective .clue { display: none; }
 #markers { position: absolute; inset: 0; z-index: 0; }
 #center-msg, #prompt { z-index: 2; }
 .marker { position: absolute; transform: translate(-50%, -100%); text-align: center; font-size: 12px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000; white-space: nowrap; }
@@ -270,3 +262,39 @@ html.touch #squad-go { min-width: 150px; padding: 10px 18px; font-size: 18px; }
 #squad-link input { width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #444; background: #101215; color: #fff; font-size: 14px; user-select: all; }
 #squad-link button { margin-top: 8px; float: right; }
 .sq-room b { user-select: all; }
+
+/* Mission tracker: one line; tap for the journal. */
+#objective .st { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#objective .st.warn { color: #ff8a6a; }
+#objective .more { float: right; opacity: .7; margin-left: 8px; }
+#objective:hover { background: rgba(0,0,0,.7); }
+
+/* Mission journal: folding sections with the full detail. */
+#journal { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 9; width: min(480px, 92vw); max-height: 84vh;
+  display: flex; flex-direction: column; background: rgba(14,16,20,.94); border: 1px solid rgba(255,255,255,.16); border-radius: 12px; color: #eee; }
+#journal[hidden] { display: none; }
+#journal .j-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,.1); }
+#journal .j-head button { background: none; border: 0; color: #fff; font-size: 20px; padding: 4px 8px; cursor: pointer; }
+#journal-body { overflow: auto; padding: 8px 14px 14px; font-size: 14px; }
+#journal .j-act { font-size: 11px; letter-spacing: 2px; color: #f5c26b; margin: 4px 0 8px; }
+#journal .j-sub { font-size: 11px; opacity: .6; margin: 12px 0 4px; }
+#journal details { background: rgba(255,255,255,.05); border-radius: 8px; margin: 6px 0; }
+#journal summary { padding: 10px 12px; cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 8px; }
+#journal summary::-webkit-details-marker { display: none; }
+#journal summary::after { content: '▸'; opacity: .6; }
+#journal details[open] summary::after { content: '▾'; }
+#journal summary b { color: #f5c26b; letter-spacing: 1px; }
+#journal .j-pct { margin-left: auto; opacity: .7; font-size: 12px; }
+#journal .sec { padding: 0 12px 10px; }
+#journal .sec p { margin: 4px 0; line-height: 1.4; }
+#journal .warn { color: #ff8a6a; }
+#journal .hint { opacity: .7; }
+#journal .j-clue { font-style: italic; color: #d8e8c0; border-left: 2px solid #6a8a50; padding-left: 8px; }
+#journal .pb { height: 5px; background: #333; border-radius: 3px; overflow: hidden; margin: 6px 0; }
+#journal .pb i { display: block; height: 100%; background: #f5c26b; }
+#journal .j-track { margin-top: 6px; width: 100%; padding: 8px; border-radius: 6px; border: 1px solid rgba(245,194,107,.5); background: none; color: #f5c26b; cursor: pointer; }
+#journal .j-track.on { background: rgba(245,194,107,.18); }
+
+/* Mic muted: red so it is obvious nobody hears you. */
+.b-mic.off, #squad-mic.off { background: rgba(200,40,40,.55) !important; }
+#mic-state.off { color: #ff8a6a; }

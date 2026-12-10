@@ -73,6 +73,7 @@ export class TouchControls {
     this.buttons['b-use'].textContent = use || 'E';
     this.buttons['b-grab'].textContent = interact || '✋';
     this.buttons['b-mic'].textContent = mic || '🎙';
+    this.buttons['b-mic'].classList.toggle('off', mic === '🔇');
   }
 
   /** Throw button: shows what's in hand (or what you could take out), hidden with none. */

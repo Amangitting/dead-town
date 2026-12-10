@@ -98,6 +98,7 @@ function launch(session, world, voice) {
 
   // Squad lobby: name tags, Ready ticks and speaking lights.
   setInterval(() => {
+    if (squad.visible) squad.setMic(voice?.micState, voice?.muted);
     if (squad.visible) squad.render(session.roster() || [], controller.stage.anchors(), voice?.speaking(), session.localId, session.allReady);
   }, 120);
 }
@@ -108,6 +109,7 @@ function showSquad(code, isHost) {
   keepAwake();
   app.code = code;
   squad.show(code, isHost, !!touch);
+  squad.setMic(app.voice?.micState, app.voice?.muted);
 }
 
 function backToLobby() {
@@ -116,6 +118,7 @@ function backToLobby() {
   touch?.setVisible(false);
   document.documentElement.classList.remove('ingame');
   squad.show(app.code, app.session.isHost, !!touch);
+  squad.setMic(app.voice?.micState, app.voice?.muted);
 }
 
 function enterGame() {
@@ -155,7 +158,8 @@ lobby.on('create', (o) => guarded('Creating room…', async () => {
 
 lobby.on('join', (o) => guarded('Joining…', async () => {
   const room = await Room.join(o.code, (text) => lobby.status(text));
-  const session = await ClientSession.connect(room, o.name);
+  // A failed handshake (wrong version, room full, no answer) must not leave us connected as a ghost.
+  const session = await ClientSession.connect(room, o.name).catch((err) => { room.close(); throw err; });
   const world = buildWorld(session.seed);
   session.attachWorld(world.phys, world.level);
   const voice = await startVoice(room, o.useMic);
@@ -176,4 +180,5 @@ lobby.on('solo', (o) => guarded('Building the town…', async () => {
 squad.on('start', () => { if (app?.session.allReady) app.session.start(); });
 squad.on('ready', (on) => app?.session.setReady(on));
 squad.on('controls', () => editor?.show());
+squad.on('mute', () => { app?.voice?.toggleMute(); squad.setMic(app?.voice?.micState, app?.voice?.muted); });
 squad.on('leave', () => { app?.session.close?.(); location.href = location.pathname; });

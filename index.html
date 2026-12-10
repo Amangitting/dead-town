@@ -43,7 +43,7 @@
     <div class="sq-top">
       <div class="sq-room">ROOM <b id="squad-code">-----</b> <span id="squad-count"></span>
         <button id="squad-copy" class="small">🔗 Invite</button></div>
-      <div class="sq-right"><button id="squad-controls" class="small">⚙ Controls</button><button id="squad-leave" class="small">⟵ Leave</button></div>
+      <div class="sq-right"><button id="squad-mic" class="small" hidden>🎙 Mic on</button><button id="squad-controls" class="small">⚙ Controls</button><button id="squad-leave" class="small">⟵ Leave</button></div>
     </div>
     <div id="squad-tags"></div>
     <div class="sq-title"><b>DEAD TOWN</b><span>Story · Chapter 1: Lights Out · Squad of up to 4</span></div>
@@ -88,7 +88,6 @@
       <div id="ping" hidden></div>
     </div>
     <div id="mic-state"></div>
-    <div id="objective"></div>
     <div id="markers"></div>
     <div id="killfeed"></div>
     <div id="radio"></div>
@@ -115,6 +114,11 @@
     <b>☠ You died</b>
     <p id="dead-text"></p>
     <button id="dead-leave">⟵ Leave match</button>
+  </div>
+  <div id="objective" title="Mission details (J)"></div>
+  <div id="journal" hidden>
+    <div class="j-head"><b>📖 Mission journal</b><button id="journal-close" aria-label="Close">✕</button></div>
+    <div id="journal-body"></div>
   </div>
   <div id="layout-bar" hidden>
     <div class="lb-row"><b>⚙ Customize controls</b><span id="layout-name"></span></div>

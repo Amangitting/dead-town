@@ -22,6 +22,7 @@ import { ThrowAimView } from '../render/throwAimView.js';
 import { ThrowController } from './throwController.js';
 import { locate } from '../sim/buildings.js';
 import { ObjectiveView } from '../ui/objectiveView.js';
+import { JournalView } from '../ui/journalView.js';
 import { EventPresenter } from './eventPresenter.js';
 import { CarryController } from './carryController.js';
 import { InventoryController } from './inventoryController.js';
@@ -39,6 +40,7 @@ const PROP_NAMES = { fuel: 'fuel can', smallcrate: 'box', redbarrel: 'explosive 
 export class GameController {
   constructor({ renderer, input, hud, session, phys, level, voice, sfx, touch }) {
     Object.assign(this, { renderer, input, hud, session, phys, level, voice, sfx, touch });
+    this.hud.onMic = () => this.voice?.toggleMute();
     this.localId = session.localId;
     this.mode = 'lobby';
     this.t = 0;
@@ -67,7 +69,8 @@ export class GameController {
     addShopSigns(renderer.scene, level.interiors);
     this.map = new MapView(level, { onClose: () => this.#toggleMap(false) });
     this.lootView = new LootView(renderer.scene, (obj, x, y, z) => this.buildingView.attach(obj, x, y, z));
-    this.objectives = new ObjectiveView();
+    this.objectives = new ObjectiveView({ onOpen: () => this.#toggleJournal(true) });
+    this.journal = new JournalView({ onClose: () => this.#toggleJournal(false), onTrack: (name) => this.objectives.setTrack(name) });
     this.rig = new CameraRig(renderer.camera, (from, dir, max) => {
       const hit = phys.raycast(from, dir, max, GROUPS.sight);
       return hit ? hit.toi : max;
@@ -123,6 +126,8 @@ export class GameController {
     this.results.hide();
     this.bag.show(false);
     this.map.show(false);
+    this.journal.show(false);
+    this.objectives.clear();
     this.hud.show(false);
     this.input.stick.x = this.input.stick.y = 0;
     if (!this.input.touch) document.exitPointerLock?.();
@@ -186,6 +191,7 @@ export class GameController {
     }
     if (inp.bag) this.#toggleBag(!this.bag.open);
     if (inp.map) this.#toggleMap(!this.map.open);
+    if (inp.journal) this.#toggleJournal(!this.journal.open);
 
     const still = { ...inp, forward: 0, right: 0, jump: false, sprint: false };
     // Reviving someone: you kneel and stay put until you let go (like a battlefield revive).
@@ -389,7 +395,8 @@ export class GameController {
       if (this.map.open) this.map.draw(this.#mapLive(players));
       this.lootView.update(this.session.loot, dt);
       this.#torch();
-      this.objectives.update(ms, (x, y, z) => r.project(this.v3.set(x, y, z)), { x: p.pos.x, z: p.pos.z, fy: p.feetY });
+      this.objectives.update(ms, (x, y, z) => r.project(this.v3.set(x, y, z)), { x: p.pos.x, z: p.pos.z, fy: p.feetY }, dt);
+      this.journal.update(ms);
       this.#notes();
       this.hud.setLocked(this.input.active);
       this.touch?.setLabels(this.#touchLabels(players));
@@ -409,6 +416,16 @@ export class GameController {
   #toggleMap(on) {
     if (on && this.bag.open) this.#toggleBag(false);
     this.map.show(on);
+    this.touch?.setVisible(!on);
+    this.input.stick.x = this.input.stick.y = 0;
+    if (!this.input.touch) { if (on) document.exitPointerLock?.(); else this.input.lock(); }
+  }
+
+  /** Open or close the mission journal (closes map and backpack; desktop: free the mouse). */
+  #toggleJournal(on) {
+    if (on && this.map.open) this.#toggleMap(false);
+    if (on && this.bag.open) this.#toggleBag(false);
+    this.journal.show(on);
     this.touch?.setVisible(!on);
     this.input.stick.x = this.input.stick.y = 0;
     if (!this.input.touch) { if (on) document.exitPointerLock?.(); else this.input.lock(); }
@@ -562,9 +579,9 @@ export class GameController {
     if (!v) return { label: 'Voice: off (solo)', talking: false };
     if (v.micState === 'denied') return { label: '🎙 Mic blocked: you can still hear', talking: false };
     if (v.micState !== 'live') return { label: '🎙 No mic: listening only', talking: false };
-    if (v.muted) return { label: '🔇 Muted (M)', talking: false };
+    if (v.muted) return { label: '🔇 Muted: tap or M to talk', talking: false, muted: true };
     if (v.mode === 'ptt' && !v.pttHeld) return { label: '🎙 Hold V to talk', talking: false };
-    return { label: '🎙 Mic on (M to mute)', talking: !!speaking.get('self') };
+    return { label: '🎙 Mic on: tap or M to mute', talking: !!speaking.get('self') };
   }
 }
 

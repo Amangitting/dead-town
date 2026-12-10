@@ -6,6 +6,8 @@ const $ = (id) => document.getElementById(id);
 export class HUD {
   constructor() {
     this.root = $('hud');
+    this.onMic = null;                 // set by the game: tap the mic status to mute / unmute
+    $('mic-state').addEventListener('click', () => this.onMic?.());
     this.msgT = 0;
     this.hitT = 0;
     this.dmgT = 0;
@@ -132,6 +134,7 @@ export class HUD {
     const mic = $('mic-state');
     mic.textContent = s.mic.label;
     mic.classList.toggle('live', s.mic.talking);
+    mic.classList.toggle('off', !!s.mic.muted);
     this.#team(s.players, s.names, s.speaking, s.localId);
   }
 

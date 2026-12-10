@@ -23,6 +23,15 @@ export class SquadLobby extends Emitter {
     $('squad-link-close').onclick = () => { $('squad-link').hidden = true; };
     $('squad-controls').onclick = () => this.emit('controls');
     $('squad-leave').onclick = () => this.emit('leave');
+    $('squad-mic').onclick = () => this.emit('mute');
+  }
+
+  /** Mic button: hidden without a working mic, else shows whether others can hear you. */
+  setMic(state, muted) {
+    const b = $('squad-mic');
+    b.hidden = state !== 'live';
+    b.textContent = muted ? '🔇 Muted' : '🎙 Mic on';
+    b.classList.toggle('off', !!muted);
   }
 
   /** code: room code (null for solo practice). */

@@ -2,6 +2,7 @@
 import { CFG } from '../config.js';
 import { ZOMBIE_TYPES } from '../sim/zombies.js';
 import { ITEMS } from '../sim/items.js';
+import { Assets } from '../render/assets.js';
 
 /** Kill feed lines: the silly part. {k} = killer, {z} = zombie type. */
 const KILL_LINES = {
@@ -93,7 +94,8 @@ export class EventPresenter {
       case 'died_player': g.hud.message(mine ? 'You died' : `${g.name(ev.pid)} died`, 2.5); break;
       case 'died': {
         const type = ZOMBIE_TYPES[ev.type];
-        g.ragdolls.spawn(ev, CFG.ZOMBIE_TYPES[type]?.scale ?? 1);
+        // Rigged zombies play their own death clip; physics ragdolls are only drawn for block zombies.
+        if (!Assets.models.has('zombie')) g.ragdolls.spawn(ev, CFG.ZOMBIE_TYPES[type]?.scale ?? 1);
         g.effects.blood([ev.x, ev.y + 0.4, ev.z], [ev.dx, 0, ev.dz], 14);
         if (ev.by) {
           const how = ev.how?.startsWith('throw:') ? ev.how.slice(6) : ev.how || 'shot';

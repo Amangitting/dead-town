@@ -120,7 +120,8 @@ export class Room extends Emitter {
     this.peer.on('disconnected', again);
     // Phones drop the connection to the matchmaking server while the browser is in the background:
     // re-register the room as soon as the game is back on screen.
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
+    this.onVisible = () => { if (!document.hidden) again(); };
+    document.addEventListener('visibilitychange', this.onVisible);
     this.peer.on('error', (err) => {
       if (err?.type === 'peer-unavailable') return;          // handled where relevant
       this.emit('error', friendlyError(err));
@@ -145,6 +146,8 @@ export class Room extends Emitter {
   }
 
   close() {
+    if (this.onVisible) document.removeEventListener('visibilitychange', this.onVisible);
+    this.conns?.clear();
     try { this.peer.destroy(); } catch { /* ignore */ }
   }
 }
@@ -156,9 +159,10 @@ async function openPeer(id) {
   return new Promise((resolve, reject) => {
     if (typeof Peer === 'undefined') { reject(new Error('Networking library failed to load.')); return; }
     const peer = id ? new Peer(id, opts) : new Peer(opts);
-    const timer = setTimeout(() => reject(new Error('Could not reach the matchmaking server. Check your internet.')), 12000);
+    const fail = (err) => { clearTimeout(timer); try { peer.destroy(); } catch { /* ignore */ } reject(err); };
+    const timer = setTimeout(() => fail(new Error('Could not reach the matchmaking server. Check your internet.')), 12000);
     peer.once('open', () => { clearTimeout(timer); resolve(peer); });
-    peer.once('error', (err) => { clearTimeout(timer); reject(err); });
+    peer.once('error', fail);
   });
 }
 

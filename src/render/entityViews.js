@@ -60,7 +60,7 @@ export class EntityViews {
       const text = p.state === 'down' ? `${names.get(p.id) || ''}  ✚ HELP ${p.bleed}s` : names.get(p.id) || '';
       setLabel(v.label, text, p.state === 'down' ? '#ff6b4a' : CFG.PLAYER.colors[p.slot % 4]);
     }
-    for (const [id, v] of this.players) if (!seen.has(id)) { this.scene.remove(v.root); this.players.delete(id); }
+    for (const [id, v] of this.players) if (!seen.has(id)) { disposeView(this.scene, v); this.players.delete(id); }
   }
 
   // ---- zombies ----------------------------------------------------------------
@@ -85,7 +85,7 @@ export class EntityViews {
     for (const [id, v] of this.zombies) {
       if (seen.has(id)) continue;
       this.zombies.delete(id);
-      if (v.update) this.dying.push({ v, t: 0 }); else this.scene.remove(v.root);
+      if (v.update) this.dying.push({ v, t: 0 }); else disposeView(this.scene, v);
     }
     this.dying = this.dying.filter((d) => {
       d.t += dt;
@@ -111,7 +111,7 @@ export class EntityViews {
         m.quaternion.set(q.x, q.y, q.z, q.w);
       }
     }
-    for (const [id, v] of this.ragdolls) if (!seen.has(id)) { for (const m of Object.values(v)) this.scene.remove(m); this.ragdolls.delete(id); }
+    for (const [id, v] of this.ragdolls) if (!seen.has(id)) { for (const m of Object.values(v)) { this.scene.remove(m); m.geometry.dispose(); } this.ragdolls.delete(id); }
   }
 
   #ragdollMeshes(rd) {
@@ -228,6 +228,17 @@ function glowRing(r, y) {
 }
 
 // ---- floating name labels ------------------------------------------------------
+/**
+ * Take an entity's view out of the scene and free what it owns: its name label, and either the
+ * rigged character (its own dispose) or the block humanoid's merged geometry (materials are shared).
+ */
+function disposeView(scene, v) {
+  if (v.label) { v.label.material.map?.dispose(); v.label.material.dispose(); }
+  if (v.dispose) v.dispose();
+  else v.root.traverse((o) => { if (o.isMesh && o !== v.label) o.geometry?.dispose(); });
+  scene.remove(v.root);
+}
+
 function makeLabel() {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 48;

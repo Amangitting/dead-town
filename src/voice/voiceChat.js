@@ -98,7 +98,7 @@ export class VoiceChat {
       const pan = this.ctx.createStereoPanner();
       src.connect(analyser);
       src.connect(gain).connect(pan).connect(this.ctx.destination);
-      Object.assign(entry, { el, gain, pan, analyser });
+      Object.assign(entry, { el, src, gain, pan, analyser });
     });
     const gone = () => { if (this.calls.get(call.peer) === entry) this.drop(call.peer); };
     call.on('close', gone);
@@ -110,8 +110,8 @@ export class VoiceChat {
     if (!e) return;
     this.calls.delete(id);
     try { e.call.close(); } catch { /* ignore */ }
-    e.gain?.disconnect();
-    if (e.el) e.el.srcObject = null;
+    for (const node of [e.src, e.analyser, e.gain, e.pan]) node?.disconnect();
+    if (e.el) { e.el.pause(); e.el.srcObject = null; }
   }
 
   // ---- talking controls ---------------------------------------------------------

@@ -40,7 +40,7 @@ export class SurvivalSystem {
   }
 
   addPlayer(pid) { this.inv.set(pid, new Inventory()); this.#dirty(pid); }
-  removePlayer(pid) { this.inv.delete(pid); this.acts.delete(pid); this.versions.delete(pid); }
+  removePlayer(pid) { this.meleeT.delete(pid); this.inv.delete(pid); this.acts.delete(pid); this.versions.delete(pid); }
 
   /** New match: empty backpacks, fresh loot (re-rolled from lootSeed). */
   reset(lootSeed) {
