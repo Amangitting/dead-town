@@ -5,11 +5,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 
-export function mergeStatic(root) {
+/** opts.skip: child groups to leave alone (they are merged separately and shown/hidden on their own). */
+export function mergeStatic(root, { skip = [] } = {}) {
   root.updateMatrixWorld(true);
   const buckets = new Map();
   const victims = [];
-  root.traverse((o) => {
+  const skipSet = new Set(skip);
+  const walk = (o, fn) => { if (skipSet.has(o)) return; fn(o); for (const c of o.children) walk(c, fn); };
+  walk(root, (o) => {
     if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material)) return;
     const key = o.material.uuid;
     if (!buckets.has(key)) buckets.set(key, { material: o.material, geos: [], shadow: false, receive: false });

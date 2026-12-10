@@ -227,7 +227,8 @@ export function locate(interiors, x, y, z) {
   for (const b of interiors) {
     const B = b.bounds;
     if (x < B.x0 || x > B.x1 || z < B.z0 || z > B.z1) continue;
-    return { b, floor: Math.max(0, Math.min(b.floors, Math.floor((y + 0.6) / FLOOR_H))) };
+    const f = Math.floor((y + 0.6) / FLOOR_H);
+    return { b, floor: Number.isFinite(f) ? Math.max(0, Math.min(b.floors, f)) : 0 };
   }
   return null;
 }

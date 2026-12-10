@@ -41,8 +41,17 @@ export class BuildingView {
   }
 
   #build(b) {
-    const levels = [];
-    for (let k = 0; k <= b.floors; k++) { const g = new THREE.Group(); this.scene.add(g); levels.push(g); }
+    // Per floor: the outside shell (always drawn) and the interior (rooms, furniture, loot), which
+    // is drawn only where it can be seen. The windows are painted on, so other buildings' interiors
+    // and the floors below you are invisible anyway: not drawing them is the big indoor speed-up.
+    const levels = [], inners = [];
+    for (let k = 0; k <= b.floors; k++) {
+      const g = new THREE.Group(), inner = new THREE.Group();
+      g.add(inner);
+      this.scene.add(g);
+      levels.push(g);
+      inners.push(inner);
+    }
     for (const x of b.boxes) {
       const outer = x.kind === 'outer';
       const geo = outer ? worldUVBox(x.hx * 2, x.hy * 2, x.hz * 2, FACADE_TILE.w, FACADE_TILE.h) : worldUVBox(x.hx * 2, x.hy * 2, x.hz * 2, 1, 1);
@@ -50,16 +59,44 @@ export class BuildingView {
       m.position.set(x.x, x.y, x.z);
       m.castShadow = x.kind === 'outer' || x.kind === 'roof';
       m.receiveShadow = true;
-      levels[Math.min(x.floor, b.floors)].add(m);
+      const k = Math.min(x.floor, b.floors);
+      (outer || x.kind === 'roof' ? levels[k] : inners[k]).add(m);
     }
-    for (const g of levels) mergeStatic(g);
-    return { data: b, levels };
+    for (const g of levels) mergeStatic(g, { skip: inners });
+    for (const g of inners) mergeStatic(g);
+    return { data: b, levels, inners };
   }
 
   /** Add something at floor height fy to the right building floor (so it hides with that floor), or the street. */
   attach(obj, x, fy, z) {
     const bv = this.buildings.find((b) => x >= b.data.bounds.x0 && x <= b.data.bounds.x1 && z >= b.data.bounds.z0 && z <= b.data.bounds.z1);
-    (bv ? bv.levels[Math.min(bv.levels.length - 1, Math.round(fy / 3.2))] : this.scene).add(obj);
+    (bv ? bv.inners[Math.min(bv.inners.length - 1, Math.round(fy / 3.2))] : this.scene).add(obj);
+  }
+
+  #buildingAt(x, z) {
+    return this.buildings.find((b) => x >= b.data.bounds.x0 && x <= b.data.bounds.x1 && z >= b.data.bounds.z0 && z <= b.data.bounds.z1);
+  }
+
+  /** Is a thing at (x, y, z) in a part of a building that is currently drawn? (Street: always.) */
+  shown(x, y, z) {
+    const bv = this.#buildingAt(x, z);
+    if (!bv) return true;
+    return bv.inners[Math.min(bv.inners.length - 1, Math.max(0, Math.floor((y + 0.4) / 3.2)))].visible;
+  }
+
+  /** Interiors to draw: inside → only my floor; outside → ground floors of buildings near me. */
+  #interiors(where, me) {
+    const near = (bv) => {
+      const r = bv.data.bounds;
+      const dx = Math.max(r.x0 - me.x, 0, me.x - r.x1), dz = Math.max(r.z0 - me.z, 0, me.z - r.z1);
+      return Math.hypot(dx, dz) < 22;
+    };
+    for (const bv of this.buildings) {
+      const inside = where && where.b.id === bv.data.id;
+      const close = !where && near(bv);
+      bv.inners.forEach((g, k) => { g.visible = inside ? k === where.floor : close && k === 0; });
+
+    }
   }
 
   /** Make door meshes on first use (the door set exists once the session is attached). */
@@ -93,7 +130,8 @@ export class BuildingView {
   }
 
   /** doors: DoorSet; where: { b, floor } from locate() for the local player, or null. */
-  update(doors, where) {
+  /** me: { x, z } (where I am, for which interiors to draw). */
+  update(doors, where, me = { x: 0, z: 0 }) {
     this.#ensureDoors(doors);
     doors?.list.forEach((d, i) => {
       const m = this.doorMeshes[i];
@@ -103,12 +141,15 @@ export class BuildingView {
       m.rotation.y = d.angle;
       m.userData.planks.visible = d.state === 3;
     });
-    const key = where ? `${where.b.id}:${where.floor}` : '';
+    const key = where ? `${where.b.id}:${where.floor}` : `out:${Math.round(me.x / 6)}:${Math.round(me.z / 6)}`;
     if (key === this.cut) return;
     this.cut = key;
+    this.#interiors(where, me);
     for (const bv of this.buildings) {
       const inside = where && where.b.id === bv.data.id;
-      bv.levels.forEach((g, k) => { g.visible = !inside || k <= where.floor || (where.floor === bv.data.floors && k === bv.data.floors); });
+      // Upstairs inside one building, the others can't be seen at all (windows are painted on).
+      const upstairs = where && where.floor >= 1 && where.floor < where.b.floors;
+      bv.levels.forEach((g, k) => { g.visible = inside ? (k <= where.floor || (where.floor === bv.data.floors && k === bv.data.floors)) : !upstairs; });
     }
   }
 }

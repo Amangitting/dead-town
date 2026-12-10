@@ -51,7 +51,7 @@ export class GameController {
     this.job = null;
     this.stage = new LobbyStage();
     this.results = new ResultsView(() => this.session.toLobby());
-    buildLevelView(renderer.scene, level);
+    this.street = buildLevelView(renderer.scene, level);
     this.views = new EntityViews(renderer.scene, renderer.camera);
     this.effects = new Effects(renderer.scene);
     this.missionView = new MissionView(renderer.scene, level.sites);
@@ -73,9 +73,35 @@ export class GameController {
 
   enterGame() {
     this.results.hide();
+    this.#warmUp();
     this.mode = 'game';
     this.hud.show(true);
     this.hud.message('Stick together!', 2.5);
+  }
+
+  /** Compile every shader and upload every texture now, so walking into a building for the first
+   *  time doesn't freeze the game for a moment. */
+  #warmUp() {
+    if (this.warmed) return;
+    this.warmed = true;
+    const r = this.renderer, hidden = [];
+    r.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    const culled = [];
+    r.scene.traverse((o) => { if (o.isMesh && o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
+    try {
+      r.gl.compile(r.scene, r.camera);
+      r.gl.render(r.scene, r.camera);          // one hidden full draw uploads every model to the GPU
+      const seen = new Set();
+      r.scene.traverse((o) => {
+        for (const m of [].concat(o.material || [])) {
+          for (const t of [m.map, m.normalMap, m.roughnessMap, m.emissiveMap]) if (t && !seen.has(t)) { seen.add(t); r.gl.initTexture(t); }
+        }
+      });
+    } finally {
+      for (const o of hidden) o.visible = false;
+      for (const o of culled) o.frustumCulled = true;
+    }
+    this.buildingView.cut = null;     // re-apply which interiors are drawn
   }
 
   /** Back to the squad lobby after a match (the 3D squad stage replaces the town). */
@@ -278,10 +304,12 @@ export class GameController {
     this.views.updatePlayers(players, this.session.names, this.localId, dt, carriers);
     this.views.updateZombies(this.view.zombies, dt);
     this.views.updateRagdolls(this.ragdolls.list);
-    this.views.updateProps(this.session.props, this.#heldPose(), dt);
+    this.views.updateProps(this.session.props, this.#heldPose(), dt, (x, y, z) => this.buildingView.shown(x, y, z));
     this.effects.update(dt);
     this.where = this.mode === 'game' && p.state !== 'dead' ? locate(this.level.interiors, p.pos.x, p.feetY, p.pos.z) : null;
-    this.buildingView.update(this.session.doors, this.where);
+    this.buildingView.update(this.session.doors, this.where, d);
+    // Upstairs indoors you can't see outside (windows are painted on): skip drawing the street.
+    this.street.visible = !(this.where && this.where.floor >= 1 && this.where.floor < this.where.b.floors);
     const indoors = this.where && this.where.floor < this.where.b.floors;
     this.rig.setIndoor(!!indoors);
     r.setRoomLight(indoors ? { x: d.x, y: feetD + 2.6, z: d.z } : null);

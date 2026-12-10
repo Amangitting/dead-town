@@ -132,14 +132,14 @@ export class EntityViews {
   /** held: { id, x, y, z, yaw } to draw my own carried object at my hands (no network lag). */
   /** held: the thing in my hands (drawn at my hands). Everything else eases towards its physics pose,
    *  so objects moved by the host (20 updates a second on friends' phones) glide instead of jumping. */
-  updateProps(propSet, held, dt = 0.016) {
+  updateProps(propSet, held, dt = 0.016, shown = () => true) {
     const k = 1 - Math.exp(-dt * 22);
     for (const it of propSet.items) {
       let m = this.props.get(it.id);
       if (!m) { m = this.#propMesh(it.type); this.scene.add(m); this.props.set(it.id, m); }
-      m.visible = it.alive;
-      if (!it.alive) continue;
+      if (!it.alive) { m.visible = false; continue; }
       if (held && held.id === it.id) {
+        m.visible = true;
         m.position.set(held.x, held.y, held.z);
         m.quaternion.setFromAxisAngle(UP, held.yaw);
         continue;
@@ -154,6 +154,8 @@ export class EntityViews {
         m.position.lerp(TMP_V, k);
         m.quaternion.slerp(TMP_Q, k);
       }
+      // Furniture in rooms nobody can see right now isn't drawn (big win indoors on phones).
+      m.visible = !!(it.carrier || it.draggers.size || it.lifted) || shown(t.x, t.y, t.z);
     }
   }
 
