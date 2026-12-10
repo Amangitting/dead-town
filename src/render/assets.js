@@ -14,6 +14,8 @@ const TEXTURES = {
 const MODELS = {
   zombie: 'chars/zombie.glb',
   man: 'chars/man.glb', woman: 'chars/woman.glb',
+  // Zombie animals (Quaternius, CC0, via Poly Pizza).
+  dog: 'chars/dog.glb', cat: 'chars/cat.glb', spider: 'chars/spider.glb',
   sofa: 'furniture/Sofa_01/Sofa_01.gltf', chair: 'furniture/WoodenChair_01/WoodenChair_01.gltf',
   table: 'furniture/WoodenTable_01/WoodenTable_01.gltf', shelf: 'furniture/Shelf_01/Shelf_01.gltf',
   cabinet: 'furniture/drawer_cabinet/drawer_cabinet.gltf',

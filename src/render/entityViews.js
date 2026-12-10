@@ -13,6 +13,8 @@ import { Assets } from './assets.js';
 // Which rigged model each player slot and zombie type uses (falls back to block people if missing).
 const PLAYER_MODELS = ['man', 'woman', 'man', 'woman'];
 const ZOMBIE_MODEL = { walker: 'zombie', runner: 'zombie', brute: 'zombie' };
+// Animal zombies: how tall each model is drawn (metres), darkened and rotten-looking, red eyes.
+const ANIMAL_LOOK = { dog: { height: 0.8, tint: '#3b302a' }, cat: { height: 0.5, tint: '#2e2a2c' }, spider: { height: 0.6, tint: '#2a1f26' } };
 const FURNITURE_MODELS = { sofa: 'sofa', chair: 'chair', table: 'table', shelf: 'shelf', wardrobe: 'cabinet' };
 const ZOMBIE_TINTS = [null, '#9aa86a', '#7a8a9a', '#a07a6a', '#6a7a5a', '#b0a080'];
 
@@ -73,7 +75,8 @@ export class EntityViews {
       const scale = CFG.ZOMBIE_TYPES[z.type]?.scale ?? 1;
       if (!v) {
         const body = CFG.ZOMBIE_TYPES[z.type]?.body;
-        v = body ? createCreature(body) : AnimatedCharacter.create(ZOMBIE_MODEL[z.type] || 'zombie', { height: 1.75 * scale, tint: ZOMBIE_TINTS[z.id % ZOMBIE_TINTS.length], tintAmount: 0.25 });
+        const look = ANIMAL_LOOK[body];
+        v = body ? (AnimatedCharacter.create(body, { height: look.height, tint: look.tint, tintAmount: 0.55, eyes: '#ff2a1a' }) || createCreature(body)) : AnimatedCharacter.create(ZOMBIE_MODEL[z.type] || 'zombie', { height: 1.75 * scale, tint: ZOMBIE_TINTS[z.id % ZOMBIE_TINTS.length], tintAmount: 0.25 });
         if (!v) { v = buildHumanoid({ kind: 'zombie', seed: z.id }); v.root.scale.setScalar(scale); }
         this.scene.add(v.root);
         this.zombies.set(z.id, v);

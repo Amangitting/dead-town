@@ -12,8 +12,8 @@ const CLIP_KEYS = {
   idle: [/\|idle$/i, /^idle$/i, /idle/i],
   walk: [/(^|[|_])walk(ing)?$/i, /^(?!.*jump).*walk/i],
   // Exact names first: "RunningJump" must never be picked as the run cycle.
-  run: [/(^|[|_])run$/i, /(^|[|_])running$/i, /^(?!.*jump).*run/i],
-  attack: [/attack/i, /punch/i],
+  run: [/(^|[|_])run$/i, /(^|[|_])running$/i, /(^|[|_])gallop$/i, /^(?!.*jump).*run/i],
+  attack: [/attack/i, /punch/i, /headbutt/i],
   death: [/death/i],
   hit: [/hit/i],
   jump: [/\|jump$/i, /^jump$/i, /jump/i],
@@ -26,12 +26,23 @@ const tmpBox = new THREE.Box3(), tmpSize = new THREE.Vector3();
 
 export class AnimatedCharacter {
   /** name: model key; height: metres; tint: optional colour mixed into the materials. */
-  static create(name, { height = 1.8, tint = null, tintAmount = 0.35, weapon = false } = {}) {
+  static create(name, { height = 1.8, tint = null, tintAmount = 0.35, weapon = false, eyes = null } = {}) {
     const c = Assets.character(name);
     if (!c) return null;
     const ch = new AnimatedCharacter(c, height, tint, tintAmount);
+    if (eyes) ch.#glowEyes(eyes);
     if (weapon) { ch.#holdRifle(); if (ch.gun) ch.rifle = new RifleRig(ch.root, ch.model, ch.gun); }
     return ch;
+  }
+
+  /** Zombie animals: eye materials glow (only models that name their eye materials). */
+  #glowEyes(color) {
+    this.model.traverse((o) => {
+      if (!o.isMesh || !/eye/i.test(o.material.name || '')) return;
+      if (!this.owned.includes(o.material)) { o.material = o.material.clone(); this.owned.push(o.material); }
+      o.material.color.set(color);
+      if (o.material.emissive) { o.material.emissive.set(color); o.material.emissiveIntensity = 2; }
+    });
   }
 
   /** A rifle in the right hand (sized in metres, whatever the model's own units). */
@@ -107,7 +118,7 @@ export class AnimatedCharacter {
   }
 
   play(key, timeScale = 1) {
-    const next = this.actions[key] || this.actions.idle;
+    const next = this.actions[key] || (key === 'run' && this.actions.walk) || this.actions.idle;   // no run clip: walk faster
     if (!next) return;
     // Ease playback speed instead of jumping (jumps read as stutter).
     next.timeScale = next === this.current ? next.timeScale + (timeScale - next.timeScale) * 0.15 : timeScale;
