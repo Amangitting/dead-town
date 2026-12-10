@@ -171,6 +171,17 @@ html.touch #notes-count { left: auto; right: 210px; bottom: 6px; font-size: 11px
 
 /* backpack-era touch buttons */
 .b-bag { right: 168px; top: 62px; width: 42px; height: 42px; font-size: 18px; }
+.b-map { right: 218px; top: 62px; width: 42px; height: 42px; font-size: 18px; }
+#map { position: absolute; inset: 0; z-index: 40; background: #0d0f10; touch-action: none; pointer-events: auto; }
+#map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+#map .map-head { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+  background: linear-gradient(#000c, #0000); color: #fff; font-size: 15px; pointer-events: none; }
+#map .map-head > * { pointer-events: auto; }
+#map .map-legend { font-size: 11px; opacity: .85; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+#map .map-legend i { display: inline-block; width: 10px; height: 10px; margin-left: 6px; border: 1px solid #fff8; }
+#map-close { margin-left: auto; background: #0008; border: 1px solid #fff4; color: #fff; font-size: 20px; width: 40px; height: 40px; border-radius: 8px; cursor: pointer; }
+#map .map-zoom { position: absolute; right: 12px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; }
+#map .map-zoom button { width: 44px; height: 44px; border-radius: 10px; background: #000a; border: 1px solid #fff4; color: #fff; font-size: 22px; cursor: pointer; }
 .b-heal { right: 118px; top: 62px; width: 42px; height: 42px; font-size: 18px; }
 .b-melee { right: 214px; bottom: 34px; }
 .b-tool { right: 154px; bottom: 252px; background: rgba(245,194,107,.45); }

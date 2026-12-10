@@ -21,6 +21,7 @@ const BUTTONS = [
   ['emote', '💃', 'press', 'b-emote'],
   ['mute', '🎙', 'press', 'b-mic'],
   ['bag', '🎒', 'press', 'b-bag'],
+  ['map', '🗺', 'press', 'b-map'],
   ['heal', '💊', 'press', 'b-heal'],
   ['melee', '🔪', 'press', 'b-melee'],
   ['tool', '🔨', 'press', 'b-tool'],

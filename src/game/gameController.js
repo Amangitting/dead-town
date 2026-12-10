@@ -26,6 +26,7 @@ import { EventPresenter } from './eventPresenter.js';
 import { CarryController } from './carryController.js';
 import { InventoryController } from './inventoryController.js';
 import { InventoryView } from '../ui/inventoryView.js';
+import { MapView } from '../ui/mapView.js';
 import { ITEMS } from '../sim/items.js';
 import { MISSIONS } from '../sim/missions.js';
 import { LobbyStage } from '../render/lobbyStage.js';
@@ -64,6 +65,7 @@ export class GameController {
     this.missionView = new MissionView(renderer.scene, level.sites);
     this.buildingView = new BuildingView(renderer.scene, level.interiors, level.notes);
     addShopSigns(renderer.scene, level.interiors);
+    this.map = new MapView(level, { onClose: () => this.#toggleMap(false) });
     this.lootView = new LootView(renderer.scene, (obj, x, y, z) => this.buildingView.attach(obj, x, y, z));
     this.objectives = new ObjectiveView();
     this.rig = new CameraRig(renderer.camera, (from, dir, max) => {
@@ -120,6 +122,7 @@ export class GameController {
     this.mode = 'lobby';
     this.results.hide();
     this.bag.show(false);
+    this.map.show(false);
     this.hud.show(false);
     this.input.stick.x = this.input.stick.y = 0;
     if (!this.input.touch) document.exitPointerLock?.();
@@ -129,6 +132,7 @@ export class GameController {
   showResults(ev) {
     if (this.mode !== 'game') return;
     this.bag.show(false);
+    this.map.show(false);
     this.touch?.setVisible(false);
     this.input.stick.x = this.input.stick.y = 0;
     if (!this.input.touch) document.exitPointerLock?.();
@@ -181,6 +185,7 @@ export class GameController {
       }
     }
     if (inp.bag) this.#toggleBag(!this.bag.open);
+    if (inp.map) this.#toggleMap(!this.map.open);
 
     const still = { ...inp, forward: 0, right: 0, jump: false, sprint: false };
     // Reviving someone: you kneel and stay put until you let go (like a battlefield revive).
@@ -378,6 +383,7 @@ export class GameController {
       this.player.speedMul = ((meRow?.boost || 0) >= CFG.BOOST.fastAt ? CFG.BOOST.fast : 1) * (this.actionUi ? 0.5 : 1);
       this.#reviveUi(players);
       this.bag.render(this.items.state());
+      if (this.map.open) this.map.draw(this.#mapLive(players));
       this.lootView.update(this.session.loot, dt);
       this.#torch();
       this.objectives.update(ms, (x, y, z) => r.project(this.v3.set(x, y, z)), { x: p.pos.x, z: p.pos.z, fy: p.feetY });
@@ -394,6 +400,25 @@ export class GameController {
     this.touch?.setVisible(!on);          // the buttons would cover the backpack
     this.input.stick.x = this.input.stick.y = 0;
     if (!this.input.touch) { if (on) document.exitPointerLock?.(); else this.input.lock(); }
+  }
+
+  /** Open or close the town map (closes the backpack; desktop: free the mouse to drag/zoom). */
+  #toggleMap(on) {
+    if (on && this.bag.open) this.#toggleBag(false);
+    this.map.show(on);
+    this.touch?.setVisible(!on);
+    this.input.stick.x = this.input.stick.y = 0;
+    if (!this.input.touch) { if (on) document.exitPointerLock?.(); else this.input.lock(); }
+  }
+
+  /** What the map shows right now: me, teammates and the current objectives. */
+  #mapLive(players) {
+    const p = this.player;
+    const mates = players.filter((o) => o.id !== this.localId && o.state !== 'dead' && o.state !== 'gone').map((o) => ({
+      x: o.x, z: o.z, yaw: o.yaw, color: CFG.PLAYER.colors[(o.slot ?? 0) % 4], name: this.name(o.id), down: o.state === 'down',
+    }));
+    const targets = (this.view.game?.ms?.tg || []).map((t) => [t[0], t[1], t[2]]);
+    return { me: { x: p.pos.x, z: p.pos.z, yaw: p.yaw }, mates, targets };
   }
 
   /** 💊 button: use the best healing item for how hurt you are. */
