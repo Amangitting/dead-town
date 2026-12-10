@@ -8,7 +8,12 @@ export class LobbyUI extends Emitter {
     super();
     $('name').value = localStorage.getItem('deadtown-name') || '';
     const fromLink = new URLSearchParams(location.hash.slice(1)).get('room');
-    if (fromLink) $('join-code').value = fromLink.toUpperCase();
+    if (fromLink) {
+      $('join-code').value = fromLink.toUpperCase();
+      $('btn-join').textContent = `Join room ${fromLink.toUpperCase()}`;
+      $('btn-join').classList.add('primary');
+      this.invite = 'You were invited! Enter your name and tap Join.';
+    }
     const name = () => { const n = $('name').value.trim() || 'Survivor'; localStorage.setItem('deadtown-name', n); return n; };
     const opts = () => ({ name: name(), useMic: $('use-mic').checked });
     $('btn-create').onclick = () => this.emit('create', opts());
@@ -21,7 +26,7 @@ export class LobbyUI extends Emitter {
 
   status(text, error = false) {
     const el = $('lobby-status');
-    el.textContent = text;
+    el.textContent = text || this.invite || '';
     el.classList.toggle('error', error);
   }
 

@@ -20,6 +20,7 @@ export class SquadLobby extends Emitter {
       this.emit('ready', this.ready);
     };
     $('squad-copy').onclick = () => this.#copyLink();
+    $('squad-link-close').onclick = () => { $('squad-link').hidden = true; };
     $('squad-controls').onclick = () => this.emit('controls');
     $('squad-leave').onclick = () => this.emit('leave');
   }
@@ -86,9 +87,33 @@ export class SquadLobby extends Emitter {
     $('squad-count').textContent = `${roster.length}/${CFG.MAX_PLAYERS || 4}`;
   }
 
+  /** Phones: the share sheet (WhatsApp etc.). Else copy. Else show the link to copy by hand. */
   async #copyLink() {
     const url = `${location.origin}${location.pathname}#room=${this.code}`;
-    try { await navigator.clipboard.writeText(url); $('squad-hint').textContent = 'Invite link copied. Send it to your friends!'; }
-    catch { $('squad-hint').textContent = url; }
+    const text = `Join my Dead Town squad! Room ${this.code}`;
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Dead Town', text, url }); this.#toast('Invite sent! Keep this game open until they join.'); return; }
+      catch (e) { if (e?.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(`${text}: ${url}`); this.#toast('Invite link copied. Paste it to your friends!'); return; }
+    catch { /* no clipboard permission: show it */ }
+    this.#showLink(url);
+  }
+
+  #toast(msg) {
+    const t = $('squad-toast');
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(this.toastT);
+    this.toastT = setTimeout(() => { t.hidden = true; }, 3500);
+  }
+
+  #showLink(url) {
+    const box = $('squad-link');
+    const inp = $('squad-link-url');
+    inp.value = url;
+    box.hidden = false;
+    inp.focus();
+    inp.select();
   }
 }

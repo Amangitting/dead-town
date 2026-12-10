@@ -37,4 +37,6 @@ export const CFG = {
   VOICE: { fullDist: 8, fadeDist: 45, minGain: 0.15, speakThreshold: 0.035 },
 
   ROOM_PREFIX: 'deadtown-v1-',
+  // Relay for phones on mobile data / strict routers (see net/iceServers.js). Empty = STUN only.
+  TURN_CREDENTIALS_URL: '',
 };

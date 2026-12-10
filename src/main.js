@@ -22,6 +22,7 @@ import { IS_TOUCH, QUALITY } from './core/device.js';
 import { TouchControls } from './input/touchControls.js';
 import { LayoutEditor } from './ui/layoutEditor.js';
 import { SquadLobby } from './ui/squadLobby.js';
+import { keepAwake } from './core/wakeLock.js';
 import { Sfx } from './audio/sfx.js';
 
 const params = new URLSearchParams(location.search);
@@ -102,6 +103,7 @@ function launch(session, world, voice) {
 /** The squad lobby: everyone stands on the 3D stage until the host starts. */
 function showSquad(code, isHost) {
   lobby.hide();
+  keepAwake();
   app.code = code;
   squad.show(code, isHost, !!touch);
 }
@@ -150,7 +152,7 @@ lobby.on('create', (o) => guarded('Creating room…', async () => {
 }));
 
 lobby.on('join', (o) => guarded('Joining…', async () => {
-  const room = await Room.join(o.code);
+  const room = await Room.join(o.code, (text) => lobby.status(text));
   const session = await ClientSession.connect(room, o.name);
   const world = buildWorld(session.seed);
   session.attachWorld(world.phys, world.level);

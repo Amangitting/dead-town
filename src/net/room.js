@@ -6,10 +6,13 @@
  */
 import { Emitter } from '../core/emitter.js';
 import { CFG } from '../config.js';
+import { iceServers, hasRelay } from './iceServers.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
-const PEER_OPTS = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
+const JOIN_TRY_MS = 9000;          // one connection attempt
+const JOIN_TOTAL_MS = 45000;       // keep trying this long (the host may be switching apps)
+const JOIN_MISSING_MS = 25000;     // …but give up sooner when the room isn't registered at all
 
 export class Room extends Emitter {
   constructor(peer, isHost, code) {
@@ -50,26 +53,55 @@ export class Room extends Emitter {
     throw new Error('Could not create a room. Try again.');
   }
 
-  static async join(code) {
+  /**
+   * Join a room. Keeps retrying for a while: the host's phone may be in the background (sharing the
+   * invite on WhatsApp), which pauses the game until they come back. onStatus(text) reports progress.
+   */
+  static async join(code, onStatus = () => {}) {
     code = code.trim().toUpperCase();
     const peer = await openPeer();
     const room = new Room(peer, false, code);
     room.#watchPeer();
-    await new Promise((resolve, reject) => {
-      const conn = peer.connect(CFG.ROOM_PREFIX + code, { reliable: true, serialization: 'json' });
-      const timer = setTimeout(() => reject(new Error('Room not found or not reachable.')), 12000);
-      const onErr = (err) => { if (err?.type === 'peer-unavailable') { clearTimeout(timer); reject(new Error('Room not found. Check the code.')); } };
-      peer.on('error', onErr);
+    const start = performance.now();
+    let missing = 0, unreachable = 0;
+    // A room that exists but can't be reached never gets "peer-unavailable"; one that doesn't exist does.
+    room.missingAt = -1;
+    const onMissing = (err) => { if (err?.type === 'peer-unavailable') room.missingAt = performance.now(); };
+    peer.on('error', onMissing);
+    for (;;) {
+      const r = await room.#tryConnect(code);
+      if (r === 'ok') { peer.off('error', onMissing); return room; }
+      if (r === 'missing') missing++; else unreachable++;
+      const seenMissing = room.missingAt > 0;
+      const left = (seenMissing ? JOIN_MISSING_MS : JOIN_TOTAL_MS) - (performance.now() - start);
+      if (left <= 0) break;
+      onStatus(seenMissing
+        ? `Looking for room ${code}… (is the host's game open on screen?)`
+        : `Connecting to the host… (${Math.ceil(left / 1000)}s)`);
+      await new Promise((res) => setTimeout(res, r === 'missing' ? 2500 : 500));
+    }
+    room.close();
+    if (missing) throw new Error(`Room ${code} not found. Check the code, and ask the host to keep the game open.`);
+    throw new Error(hasRelay()
+      ? 'Could not reach the host. Ask them to keep the game open on screen and try again.'
+      : 'Could not reach the host\'s phone. Your networks block direct connections: try both on the same Wi-Fi (a relay server fixes this).');
+  }
+
+  /** One attempt: 'ok', 'missing' (no such room on the server) or 'unreachable' (found, no route). */
+  #tryConnect(code) {
+    return new Promise((resolve) => {
+      const began = performance.now();
+      const conn = this.peer.connect(CFG.ROOM_PREFIX + code, { reliable: true, serialization: 'json' });
+      const done = (r) => { clearTimeout(timer); clearInterval(poll); if (r !== 'ok') { try { conn.close(); } catch { /* ignore */ } } resolve(r); };
+      const timer = setTimeout(() => done(this.missingAt >= began ? 'missing' : 'unreachable'), JOIN_TRY_MS);
+      const poll = setInterval(() => { if (this.missingAt >= began) done('missing'); }, 200);
       conn.on('open', () => {
-        clearTimeout(timer);
-        peer.off('error', onErr);
-        room.hostConn = conn;
-        conn.on('data', (msg) => room.emit('message', conn.peer, msg));
-        conn.on('close', () => room.emit('closed'));
-        resolve();
+        this.hostConn = conn;
+        conn.on('data', (msg) => this.emit('message', conn.peer, msg));
+        conn.on('close', () => this.emit('closed'));
+        done('ok');
       });
     });
-    return room;
   }
 
   #accept(conn) {
@@ -84,7 +116,11 @@ export class Room extends Emitter {
   }
 
   #watchPeer() {
-    this.peer.on('disconnected', () => { try { this.peer.reconnect(); } catch { /* ignore */ } });
+    const again = () => { if (this.peer.disconnected && !this.peer.destroyed) { try { this.peer.reconnect(); } catch { /* ignore */ } } };
+    this.peer.on('disconnected', again);
+    // Phones drop the connection to the matchmaking server while the browser is in the background:
+    // re-register the room as soon as the game is back on screen.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
     this.peer.on('error', (err) => {
       if (err?.type === 'peer-unavailable') return;          // handled where relevant
       this.emit('error', friendlyError(err));
@@ -113,10 +149,11 @@ export class Room extends Emitter {
   }
 }
 
-function openPeer(id) {
+async function openPeer(id) {
+  const opts = { debug: 1, config: { iceServers: await iceServers() } };
   return new Promise((resolve, reject) => {
     if (typeof Peer === 'undefined') { reject(new Error('Networking library failed to load.')); return; }
-    const peer = id ? new Peer(id, PEER_OPTS) : new Peer(PEER_OPTS);
+    const peer = id ? new Peer(id, opts) : new Peer(opts);
     const timer = setTimeout(() => reject(new Error('Could not reach the matchmaking server. Check your internet.')), 12000);
     peer.once('open', () => { clearTimeout(timer); resolve(peer); });
     peer.once('error', (err) => { clearTimeout(timer); reject(err); });
