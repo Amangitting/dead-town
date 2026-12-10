@@ -1,0 +1,493 @@
+/**
+ * Runs one player's game: the fixed-step simulation (local movement, stances, shooting, carrying,
+ * physics) and the per-frame presentation (models, camera, effects, HUD, mission markers, voice).
+ * Works the same whether this browser is the host or a client; the session hides the difference.
+ */
+import * as THREE from 'three';
+import { CFG } from '../config.js';
+import { GROUPS } from '../sim/physics.js';
+import { LocalPlayer } from '../sim/localPlayer.js';
+import { Loadout } from '../sim/weapons.js';
+import { RagdollSet } from '../sim/ragdoll.js';
+import { buildLevelView } from '../render/levelView.js';
+import { EntityViews } from '../render/entityViews.js';
+import { Effects } from '../render/effects.js';
+import { CameraRig } from '../render/cameraRig.js';
+import { MissionView } from '../render/missionView.js';
+import { BuildingView } from '../render/buildingView.js';
+import { LootView } from '../render/lootView.js';
+import { locate } from '../sim/buildings.js';
+import { ObjectiveView } from '../ui/objectiveView.js';
+import { EventPresenter } from './eventPresenter.js';
+import { CarryController } from './carryController.js';
+import { InventoryController } from './inventoryController.js';
+import { InventoryView } from '../ui/inventoryView.js';
+import { ITEMS } from '../sim/items.js';
+import { MISSIONS } from '../sim/missions.js';
+import { LobbyStage } from '../render/lobbyStage.js';
+import { ResultsView } from '../ui/resultsView.js';
+
+const P = CFG.PLAYER;
+const AIM_ASSIST = 0.07;     // radians (~4°), touch only
+const HOLD_NAMES = { switchA: 'breaker switch', switchB: 'breaker switch', consoleA: 'radio console', consoleB: 'radio console', valveA: 'gas valve', valveB: 'gas valve', valveC: 'gas valve' };
+const PROP_NAMES = { fuel: 'fuel can', smallcrate: 'box', redbarrel: 'explosive barrel (careful!)' };
+
+export class GameController {
+  constructor({ renderer, input, hud, session, phys, level, voice, sfx, touch }) {
+    Object.assign(this, { renderer, input, hud, session, phys, level, voice, sfx, touch });
+    this.localId = session.localId;
+    this.mode = 'lobby';
+    this.t = 0;
+    this.player = new LocalPlayer(phys, level.playerSpawns[0]);
+    this.loadout = new Loadout();
+    this.ragdolls = new RagdollSet(phys);
+    this.carry = new CarryController(session, this.localId);
+    this.items = new InventoryController(session);
+    this.bag = new InventoryView({
+      onUse: (type) => { this.items.use(type); this.#toggleBag(false); },
+      onDrop: (type, n) => this.items.drop(type, n),
+      onClose: () => this.#toggleBag(false),
+    });
+    this.job = null;
+    this.stage = new LobbyStage();
+    this.results = new ResultsView(() => this.session.toLobby());
+    buildLevelView(renderer.scene, level);
+    this.views = new EntityViews(renderer.scene, renderer.camera);
+    this.effects = new Effects(renderer.scene);
+    this.missionView = new MissionView(renderer.scene, level.sites);
+    this.buildingView = new BuildingView(renderer.scene, level.interiors, level.notes);
+    this.lootView = new LootView(renderer.scene, (obj, x, y, z) => this.buildingView.attach(obj, x, y, z));
+    this.objectives = new ObjectiveView();
+    this.rig = new CameraRig(renderer.camera, (from, dir, max) => {
+      const hit = phys.raycast(from, dir, max, GROUPS.sight);
+      return hit ? hit.toi : max;
+    });
+    this.aim = { origin: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, -1) };
+    this.ammoCooldown = new Map();
+    this.view = { players: [], zombies: [], game: null };
+    this.presenter = new EventPresenter(this);
+    this.prompt = '';
+    this.groanT = 2;
+    this.v3 = new THREE.Vector3();
+  }
+
+  enterGame() {
+    this.results.hide();
+    this.mode = 'game';
+    this.hud.show(true);
+    this.hud.message('Stick together!', 2.5);
+  }
+
+  /** Back to the squad lobby after a match (the 3D squad stage replaces the town). */
+  enterLobby() {
+    this.mode = 'lobby';
+    this.results.hide();
+    this.bag.show(false);
+    this.hud.show(false);
+    this.input.stick.x = this.input.stick.y = 0;
+    if (!this.input.touch) document.exitPointerLock?.();
+  }
+
+  /** Match over: the results board (shown a moment after the last shot). */
+  showResults(ev) {
+    if (this.mode !== 'game') return;
+    this.bag.show(false);
+    this.touch?.setVisible(false);
+    this.input.stick.x = this.input.stick.y = 0;
+    if (!this.input.touch) document.exitPointerLock?.();
+    this.results.show(ev, this.session.isHost, this.localId);
+  }
+
+  me() { return this.view.players.find((p) => p.id === this.localId); }
+  name(id) { return this.session.names.get(id) || 'Someone'; }
+
+  // ---- fixed-step simulation ----------------------------------------------------
+  simTick(dt) {
+    this.t += dt;
+    const inp = this.input.consume();
+    const playing = this.mode === 'game';
+    const live = playing && this.input.active;
+    const me = this.me();
+    if (me) { this.player.state = me.state; this.player.hp = me.hp; }
+    const pl = this.player;
+    const mateOnBack = this.carry.carryingMate(this.view.players);
+    const held = this.carry.held() || this.carry.dragging() || mateOnBack;
+    pl.carrying = !!this.carry.held() || !!mateOnBack;
+    pl.dragging = !!this.carry.dragging();
+    const ended = ['over', 'won'].includes(this.view.game?.ph);
+
+    if (inp.mute) this.voice?.toggleMute();
+    this.voice?.setPtt(inp.ptt);
+    if (inp.weapon1) this.loadout.switchTo('rifle');
+    if (inp.weapon2) this.loadout.switchTo('pistol');
+    if (inp.swap) this.loadout.switchTo(this.loadout.currentKey === 'rifle' ? 'pistol' : 'rifle');
+    if (inp.reload) this.loadout.reload();
+
+    if (live && pl.state === 'alive' && !ended) {
+      if (inp.crouch && !pl.toggleStance('crouch')) this.hud.message('No room to stand up here', 1);
+      if (inp.prone && !pl.toggleStance('prone')) this.hud.message('No room to get up here', 1);
+      if (inp.emote) { pl.emote(); this.sfx?.boing(); }
+      if (inp.interact) this.#grabOrThrow();
+      if (inp.heal) this.#quickHeal(me);
+      if (inp.melee && !held) { this.items.melee(); this.sfx?.throwIt(); }
+      if (inp.tool) {
+        if (this.job?.kind) this.items.doTool(this.job);
+        else this.hud.message(this.job?.need || 'Nothing to fix here. Tools work on doors and furniture.', 2.5);
+      }
+    }
+    if (inp.bag) this.#toggleBag(!this.bag.open);
+
+    const still = { ...inp, forward: 0, right: 0, jump: false, sprint: false };
+    // Reviving someone: you kneel and stay put until you let go (like a battlefield revive).
+    const reviving = live && inp.use && pl.state === 'alive' && !held && this.carry.downedMate(this.view.players, pl.pos, CFG.PLAYER.reviveRange);
+    if (reviving && pl.stance === 'stand') pl.setStance('crouch');
+    if (!reviving && this.wasReviving && pl.stance === 'crouch') pl.setStance('stand');
+    this.wasReviving = !!reviving;
+    const carrier = me?.cb ? this.view.players.find((o) => o.id === me.cb) : null;
+    if (carrier) pl.placeAt(carrier.x, carrier.y + 0.6, carrier.z);   // riding on a teammate's shoulders
+    else pl.update(dt, live && !reviving ? inp : still);
+    this.loadout.update(dt);
+    if (!inp.fireHeld) this.fireLock = false;          // a throw doesn't turn into a shot
+    if (live && pl.state === 'alive') {
+      if (held && inp.firePressed) { this.#grabOrThrow(); this.fireLock = true; }
+      else if (!held && !this.fireLock && this.loadout.tryFire(inp.fireHeld, inp.firePressed)) this.#shoot();
+    }
+
+    this.session.sendPose(pl.pose(live && inp.use));
+    this.session.tick(dt);
+    this.view = this.session.view();
+    this.session.syncMirrors(this.view, dt);
+    this.ragdolls.update(dt);
+    this.phys.step();
+    for (const ev of this.session.takeEvents()) this.presenter.handle(ev);
+    if (playing) this.#ammoPickup(dt);
+  }
+
+  #grabOrThrow() {
+    // Loot comes first when your hands are free and nobody needs carrying.
+    const pl = this.player, players = this.view.players;
+    if (!this.carry.held() && !this.carry.dragging() && !this.carry.carryingMate(players) && !this.carry.downedMate(players, pl.pos, 2.2)) {
+      const loot = this.items.lootNear(pl.pos, pl.feetY);
+      if (loot) { this.items.take(loot); return; }
+    }
+    const did = this.carry.press(this.player.pos, this.player.yaw, this.aim.dir, this.view.players);
+    if (did === 'pickup' || did === 'putdown') this.sfx?.pickup();
+    if (did === 'grab') this.sfx?.pickup();
+    if (did === 'throw') this.sfx?.throwIt();
+    if (did === 'letgo') this.sfx?.hit();
+    if (did === 'door') this.sfx?.door();
+  }
+
+  #shoot() {
+    const g = this.loadout.current.def;
+    const d = this.aim.dir.clone();
+    if (this.input.touch) this.#assist(d);
+    const spread = g.spread * this.player.spreadMul * (this.player.speed > 3 ? 1.6 : 1);
+    d.x += (Math.random() - 0.5) * spread * 2;
+    d.y += (Math.random() - 0.5) * spread * 2;
+    d.z += (Math.random() - 0.5) * spread * 2;
+    d.normalize();
+    const o = this.aim.origin;
+    const hit = this.phys.raycast(o, d, g.range, GROUPS.bullet);
+    const end = hit ? hit.point : { x: o.x + d.x * g.range, y: o.y + d.y * g.range, z: o.z + d.z * g.range };
+    const muzzle = this.#muzzlePos();
+    this.effects.muzzle(muzzle);
+    this.effects.tracer(muzzle, [end.x, end.y, end.z]);
+    this.sfx?.shot(null, this.loadout.currentKey);
+    let hitTag = null;
+    if (hit?.tag?.kind === 'zombie') {
+      const head = hit.tag.part === 'head';
+      hitTag = { kind: 'zombie', id: hit.tag.id, part: hit.tag.part };
+      this.effects.blood([end.x, end.y, end.z], [d.x, d.y, d.z], head ? 16 : 8);
+      this.hud.hitMarker(head);
+      if (head) this.sfx?.headshot(); else this.sfx?.hit();
+    } else if (hit?.tag?.kind === 'prop') {
+      hitTag = { kind: 'prop', id: hit.tag.id };
+      this.effects.sparks([end.x, end.y, end.z]);
+    } else if (hit) {
+      this.effects.sparks([end.x, end.y, end.z], 4);
+    }
+    this.session.sendShot({ o: muzzle.map(r2), p: [r2(end.x), r2(end.y), r2(end.z)], w: this.loadout.currentKey, hit: hitTag });
+  }
+
+  /** Touch aim assist: bend the shot toward a zombie's chest if it is within a few degrees. */
+  #assist(d) {
+    const o = this.aim.origin;
+    let best = null, bestA = AIM_ASSIST;
+    for (const z of this.view.zombies) {
+      this.v3.set(z.x - o.x, z.y + 0.35 - o.y, z.z - o.z);
+      if (this.v3.length() > 45) continue;
+      const a = this.v3.angleTo(d);
+      if (a < bestA) { bestA = a; best = this.v3.clone().normalize(); }
+    }
+    if (best) d.lerp(best, 0.75).normalize();
+  }
+
+  #muzzlePos() {
+    const p = this.player.pos, yaw = this.player.yaw;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    return [p.x + rx * 0.3 + fx * 0.8, this.player.eyeY - 0.22 + Math.sin(this.player.pitch) * 0.6, p.z + rz * 0.3 + fz * 0.8];
+  }
+
+  #ammoPickup(dt) {
+    for (const [k, v] of this.ammoCooldown) { if (v - dt <= 0) this.ammoCooldown.delete(k); else this.ammoCooldown.set(k, v - dt); }
+    if (this.player.state !== 'alive') return;
+    this.level.ammo.forEach((a, i) => {
+      if (this.ammoCooldown.has(i)) return;
+      if (Math.hypot(a.x - this.player.pos.x, a.z - this.player.pos.z) > 1.8) return;
+      const rifle = this.loadout.guns.rifle;
+      if (rifle.reserve >= rifle.def.reserve) return;
+      this.loadout.refill();
+      this.ammoCooldown.set(i, 20);
+      this.sfx?.pickup();
+      this.hud.message('Ammo refilled', 1.2);
+    });
+  }
+
+  // ---- per-frame presentation ---------------------------------------------------------
+  frame(dt) {
+    const r = this.renderer;
+    if (this.mode === 'lobby') {
+      this.stage.update(dt, this.session.roster(), this.localId);
+      this.stage.render(r.gl);
+      return;
+    }
+    const p = this.player;
+    const now = performance.now() / 1000;
+    // Draw myself from local physics (smooth), everyone else from the session view.
+    const players = this.view.players.map((v) => (v.id === this.localId
+      ? { ...v, x: p.pos.x, y: p.pos.y, z: p.pos.z, feet: p.feetY, yaw: p.yaw, pitch: p.pitch, spd: p.speed, st: ['stand', 'crouch', 'prone'].indexOf(p.stance), em: p.emoteT > 0 ? 1 : 0 }
+      : v));
+    for (let i = 0; i < players.length; i++) {
+      const o = players[i];
+      if (!o.cb) continue;
+      const c = players.find((q) => q.id === o.cb);
+      if (c) players[i] = { ...o, x: c.x, z: c.z, feet: (c.feet ?? c.y - 0.9) + 0.95, yaw: c.yaw + Math.PI / 2, spd: 0 };
+    }
+    const carriers = new Set();
+    for (const it of this.session.props.items) {
+      if (!it.alive) continue;
+      if (it.carrier) carriers.add(it.carrier);
+      for (const k of it.draggers.keys()) carriers.add(k);
+    }
+    for (const o of players) if (o.cb) carriers.add(o.cb);
+    this.views.updatePlayers(players, this.session.names, this.localId, dt, carriers);
+    this.views.updateZombies(this.view.zombies, dt);
+    this.views.updateRagdolls(this.ragdolls.list);
+    this.views.updateProps(this.session.props, this.#heldPose());
+    this.effects.update(dt);
+    this.where = this.mode === 'game' && p.state !== 'dead' ? locate(this.level.interiors, p.pos.x, p.feetY, p.pos.z) : null;
+    this.buildingView.update(this.session.doors, this.where);
+    const indoors = this.where && this.where.floor < this.where.b.floors;
+    this.rig.setIndoor(!!indoors);
+    r.setRoomLight(indoors ? { x: p.pos.x, y: p.feetY + 2.6, z: p.pos.z } : null);
+    const ms = this.view.game?.ms;
+    this.missionView.update(this.mode === 'game' ? ms : null, now);
+
+    if (this.mode !== 'game') {
+      this.rig.orbit(now);
+      r.followShadows(0, 0);
+    } else if (p.state === 'dead') {
+      const mate = players.find((o) => o.state !== 'dead' && o.id !== this.localId) || players[0];
+      if (mate) this.rig.spectate(mate, now);
+      r.followShadows(mate?.x ?? 0, mate?.z ?? 0);
+    } else {
+      const eye = { x: p.pos.x, y: p.eyeY, z: p.pos.z };
+      const aim = this.rig.update(eye, p.yaw, p.pitch, dt, this.effects.shake, p.state === 'down');
+      this.aim.origin.copy(aim.origin);
+      this.aim.dir.copy(aim.dir);
+      r.followShadows(p.pos.x, p.pos.z);
+      const fl = r.flashlight;
+      fl.position.set(eye.x, eye.y + 0.1, eye.z);
+      fl.target.position.copy(aim.origin).addScaledVector(aim.dir, 20);
+    }
+    this.sfx?.setListener(p.pos.x, p.pos.z);
+    this.#groans(dt);
+
+    this.job = this.items.toolJob(p.pos, p.feetY, p.yaw);
+    this.prompt = this.#prompt(players);
+    if (this.voice) {
+      const pos = new Map(players.map((o) => [o.id, { x: o.x, z: o.z }]));
+      this.voice.updateSpatial({ x: p.pos.x, z: p.pos.z, yaw: p.yaw }, pos);
+    }
+    if (this.mode === 'game') {
+      const speaking = this.voice?.speaking() ?? new Map();
+      this.hud.update(dt, {
+        me: players.find((o) => o.id === this.localId), gun: this.loadout.current, reloading: this.loadout.reloading > 0,
+        game: this.view.game, prompt: this.prompt, players, names: this.session.names, speaking, localId: this.localId,
+        mic: this.#micStatus(speaking),
+      });
+      const meRow = players.find((o) => o.id === this.localId);
+      this.actionUi = meRow?.act > 0 ? { pct: meRow.act, label: this.actLabel || 'Working…' } : null;
+      this.#reviveUi(players);
+      this.bag.render(this.items.state());
+      this.lootView.update(this.session.loot, dt);
+      this.#torch();
+      this.objectives.update(ms, (x, y, z) => r.project(this.v3.set(x, y, z)), { x: p.pos.x, z: p.pos.z, fy: p.feetY });
+      this.#notes();
+      this.hud.setLocked(this.input.active);
+      this.touch?.setLabels(this.#touchLabels(players));
+    }
+    r.render();
+  }
+
+  /** Open or close the backpack (desktop: free the mouse so you can click it). */
+  #toggleBag(on) {
+    this.bag.show(on);
+    this.touch?.setVisible(!on);          // the buttons would cover the backpack
+    this.input.stick.x = this.input.stick.y = 0;
+    if (!this.input.touch) { if (on) document.exitPointerLock?.(); else this.input.lock(); }
+  }
+
+  /** 💊 button: use the best healing item for how hurt you are. */
+  #quickHeal(me) {
+    const pick = this.items.bestHeal(me?.hp ?? 100);
+    if (pick.type) this.items.use(pick.type);
+    else this.hud.message(pick.why, 2);
+  }
+
+  /** A big flashlight in the backpack makes the torch much brighter and longer. */
+  #torch() {
+    const fl = this.renderer.flashlight, big = this.items.has('flashlight');
+    fl.intensity = big ? 45 : 18;
+    fl.distance = big ? 55 : 32;
+  }
+
+  /** Revive ring (for the reviver and the one being revived) and markers over downed teammates. */
+  #reviveUi(players) {
+    const p = this.player, me = players.find((o) => o.id === this.localId);
+    const proj = (x, y, z) => this.renderer.project(this.v3.set(x, y, z));
+    const downed = players.filter((o) => o.state === 'down' && o.id !== this.localId && !o.cb);
+    this.hud.helpMarkers(downed.map((o) => ({ x: o.x, y: o.y, z: o.z, name: this.name(o.id), bleed: o.bleed, d: Math.round(Math.hypot(o.x - p.pos.x, o.z - p.pos.z)) })), proj);
+    const mine = downed.find((o) => o.reviver === this.localId && o.revive > 0);
+    if (me?.state === 'down' && me.revive > 0) this.hud.ring(me.revive, `Being revived by ${this.name(me.reviver)}`);
+    else if (mine) this.hud.ring(mine.revive, `Reviving ${this.name(mine.id)}`);
+    else if (this.actionUi) this.hud.ring(this.actionUi.pct, this.actionUi.label, '#f5c26b');
+    else this.hud.ring(null);
+  }
+
+  /** Read a note by walking up to it. */
+  #notes() {
+    const p = this.player;
+    this.readNotes ??= new Set();
+    for (const n of this.level.notes) {
+      if (this.readNotes.has(n.id) || Math.abs(n.fy - p.feetY) > 1.2 || Math.hypot(n.x - p.pos.x, n.z - p.pos.z) > 1.4) continue;
+      this.readNotes.add(n.id);
+      this.hud.note(n.text, this.readNotes.size, this.level.notes.length);
+      this.sfx?.pickup();
+    }
+  }
+
+  /** My carried object drawn at my hands right now, instead of where the host last saw it. */
+  #heldPose() {
+    const it = this.carry.held();
+    if (!it) return null;
+    const p = this.player, fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+    const hand = p.stance === 'prone' ? 0.3 : p.stance === 'crouch' ? 0.8 : 1.15;
+    return { id: it.id, x: p.pos.x + fx * 0.75, y: p.feetY + hand, z: p.pos.z + fz * 0.75, yaw: p.yaw };
+  }
+
+  #groans(dt) {
+    this.groanT -= dt;
+    if (this.groanT > 0 || !this.view.zombies.length || !this.sfx) return;
+    this.groanT = 1.2 + Math.random() * 2.5;
+    const z = this.view.zombies[Math.floor(Math.random() * this.view.zombies.length)];
+    this.sfx.groan([z.x, z.z]);
+  }
+
+  /** Context labels for the touch buttons. */
+  #touchLabels(players) {
+    const p = this.player;
+    const downed = players.some((o) => o.state === 'down' && o.id !== this.localId && Math.hypot(o.x - p.pos.x, o.z - p.pos.z) < P.reviveRange);
+    const canCarry = !this.carry.carryingMate(players) && this.carry.downedMate(players, p.pos, 2.2);
+    let use = 'E';
+    if (downed) use = 'REVIVE';
+    else if (this.carry.heavyNear(p.pos)) use = 'LIFT';
+    else if (this.#holdPointNear()) use = 'HOLD';
+    const interact = this.carry.carryingMate(players) ? '⬇' : canCarry ? '🧍' : this.carry.held() ? '🤾' : this.carry.dragging() ? '🖐' : '✋';
+    const melee = this.items.has('bat') ? '🏏' : this.items.has('crowbar') ? '⛏️' : this.items.has('hammer') ? '🔨' : '👊';
+    return { use, interact, mic: this.voice?.muted ? '🔇' : '🎙', tool: this.job?.kind ? this.job.icon : null, melee };
+  }
+
+  #holdPointNear() {
+    const ms = this.view.game?.ms;
+    if (!ms?.tg) return null;
+    return ms.tg.find((g) => g[2] === 'HOLD E' && Math.hypot(g[0] - this.player.pos.x, g[1] - this.player.pos.z) < 2.4 && Math.abs((g[4] || 0) - this.player.feetY) < 1.5) || null;
+  }
+
+  #stageInfo() {
+    const ms = this.view.game?.ms;
+    const m = MISSIONS.find((x) => x.name === ms?.m);
+    return m?.stages[(ms?.s ?? 1) - 1] || null;
+  }
+
+  #prompt(players) {
+    const p = this.player;
+    const touch = this.input.touch;
+    const ph = this.view.game?.ph;
+    const useKey = touch ? 'HOLD' : 'E';
+    if (ph === 'over' || ph === 'won') return '';
+    if (p.state === 'down') {
+      const me = players.find((o) => o.id === this.localId);
+      if (me?.cb) return `${this.name(me.cb)} is carrying you!${me.revive > 0 ? '' : ' Hang on…'}`;
+      return `You are down! Bleeding out in ${me?.bleed ?? 0}s. A teammate must hold ${touch ? 'REVIVE' : 'E'} next to you.${me?.revive > 0 ? `  Reviving ${Math.round(me.revive * 100)}%` : ''}`;
+    }
+    if (p.state === 'dead') return 'You died. You come back when your team finishes the next objective.';
+    const onBack = this.carry.carryingMate(players);
+    if (onBack) return `Carrying ${this.name(onBack.id)} to safety. ${touch ? 'Tap ✋' : 'G'} to put them down, then revive.`;
+    const downed = this.carry.downedMate(players, p.pos, 2.2);
+    if (downed) {
+      if (downed.revive > 0 && downed.reviver === this.localId) return `Reviving ${this.name(downed.id)}… stay still!`;
+      return `Hold ${touch ? 'REVIVE' : 'E'} to revive ${this.name(downed.id)}, or ${touch ? 'tap ✋' : 'press G'} to carry them`;
+    }
+    const dragged = this.carry.dragging();
+    if (dragged) {
+      const n = dragged.draggers.size;
+      const heavy = dragged.def.mass > 80;
+      return `${n > 1 ? `Moving the ${dragged.type} together!` : `Holding the ${dragged.type}`}: walk to push, back up to pull. ${heavy && n < 2 ? 'Too heavy! Get a teammate to grab it too. ' : ''}${touch ? 'Tap ✋' : 'G'} to let go`;
+    }
+    const held = this.carry.held();
+    if (held) {
+      return held.def.mission
+        ? `Carrying a ${PROP_NAMES[held.type] || held.type}. Take it to the marker! (${touch ? '🤾' : 'G'} to throw)`
+        : `Holding a ${PROP_NAMES[held.type] || held.type}. ${touch ? 'Tap 🤾 or fire' : 'G or click'} to throw it at zombies!`;
+    }
+    const loot = this.items.lootNear(p.pos, p.feetY);
+    if (loot) {
+      const def = ITEMS[loot.type];
+      return `${touch ? 'Tap ✋' : 'Press G'} to pick up ${def.icon} ${def.name}${loot.count > 1 ? ` ×${loot.count}` : ''}${def.hint ? ` (${def.hint.toLowerCase()})` : ''}`;
+    }
+    if (this.job?.kind) return `${touch ? `Tap ${this.job.icon}` : 'Press T'} to ${this.job.label}`;
+    if (this.#holdPointNear()) {
+      const name = this.#stageInfo()?.points?.map((n) => HOLD_NAMES[n]).find(Boolean) || 'switch';
+      return `Hold ${useKey} at the ${name}. Your team must hold the others at the same time!`;
+    }
+    const heavy = this.carry.heavyNear(p.pos);
+    if (heavy) return heavy.lifted ? 'Lifting together! Walk to the radio tower' : `Hold ${touch ? 'LIFT' : 'E'}: you need a teammate on it too`;
+    const cand = this.carry.candidate(p.pos, p.yaw);
+    const door = this.carry.door(p.pos, p.yaw);
+    if (door && door.d.state === 3) return `Boarded up. Zombies need a long time to break it.${this.job?.need ? ` ${this.job.need}` : ''}`;
+    if (door && (!cand || Math.hypot(door.c.x - p.pos.x, door.c.z - p.pos.z) < 1.4)) {
+      if (this.job?.need && door.d.state === 0 && this.items.has('hammer')) return `${touch ? 'Tap ✋' : 'Press G'} to open. ${this.job.need}`;
+      return `${touch ? 'Tap ✋' : 'Press G'} to ${door.d.state === 1 ? 'close' : 'open'} the door${door.d.state === 1 ? ' (block it with furniture to keep zombies out!)' : ''}`;
+    }
+    if (cand) return cand.def.drag
+      ? `${touch ? 'Tap ✋' : 'Press G'} to grab the ${cand.type} and push or pull it${cand.def.mass > 80 ? ' (heavy: bring a friend)' : ''}`
+      : `${touch ? 'Tap ✋' : 'Press G'} to pick up the ${PROP_NAMES[cand.type] || cand.type}`;
+    const g = this.loadout.current;
+    if (g.mag === 0 && g.reserve === 0) return 'Out of ammo! Swap to the pistol, or find an ammo crate (yellow)';
+    return '';
+  }
+
+  #micStatus(speaking) {
+    const v = this.voice;
+    if (!v) return { label: 'Voice: off (solo)', talking: false };
+    if (v.micState === 'denied') return { label: '🎙 Mic blocked: you can still hear', talking: false };
+    if (v.micState !== 'live') return { label: '🎙 No mic: listening only', talking: false };
+    if (v.muted) return { label: '🔇 Muted (M)', talking: false };
+    if (v.mode === 'ptt' && !v.pttHeld) return { label: '🎙 Hold V to talk', talking: false };
+    return { label: '🎙 Mic on (M to mute)', talking: !!speaking.get('self') };
+  }
+}
+
+const r2 = (v) => Math.round(v * 100) / 100;

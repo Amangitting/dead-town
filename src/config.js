@@ -1,0 +1,40 @@
+/** All tunable game numbers in one place. Distances are metres, times are seconds. */
+export const CFG = {
+  TICK_HZ: 60,
+  NET_HZ: 20,
+  INTERP_DELAY_MS: 120,
+  MAX_PLAYERS: 4,
+
+  PLAYER: {
+    radius: 0.35, halfHeight: 0.55, eye: 1.62,
+    walk: 4.2, sprint: 6.8, jump: 5.6, gravity: 18,
+    maxHp: 100, bleedout: 45, reviveTime: 5, reviveRange: 2.0, reviveHp: 40, carryRange: 2.2,
+    colors: ['#3d8bfd', '#f5a524', '#2fbf71', '#d44fd4'],
+  },
+
+  ZOMBIE: {
+    radius: 0.35, halfHeight: 0.55,
+    attackRange: 1.4, attackCooldown: 1.1,
+    maxAlive: 40, separation: 0.9,
+  },
+  ZOMBIE_TYPES: {
+    walker: { hp: 100, speed: 2.5, dmg: 12, scale: 1.0 },
+    runner: { hp: 70, speed: 5.2, dmg: 9, scale: 0.95 },
+    brute: { hp: 420, speed: 2.0, dmg: 30, scale: 1.35 },
+  },
+
+
+  WEAPONS: {
+    rifle: { name: 'Rifle', mag: 30, reserve: 180, rpm: 600, dmg: 34, spread: 0.012, reload: 2.0, range: 140, auto: true },
+    pistol: { name: 'Pistol', mag: 12, reserve: Infinity, rpm: 320, dmg: 42, spread: 0.006, reload: 1.3, range: 90, auto: false },
+  },
+  HEADSHOT: 2.5,
+
+  BARREL: { radius: 6.5, damage: 240, impulse: 16, playerDamage: 25 },
+
+  CORPSE: { max: 14, life: 25 },
+
+  VOICE: { fullDist: 8, fadeDist: 45, minGain: 0.15, speakThreshold: 0.035 },
+
+  ROOM_PREFIX: 'deadtown-v1-',
+};

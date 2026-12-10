@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0b0d10">
+  <title>Dead Town: Co-op Survival</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js", "rapier": "./vendor/rapier.mjs" } }
+  </script>
+  <script src="vendor/peerjs.min.js"></script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <!-- Lobby -->
+  <section id="lobby" class="panel-screen">
+    <div class="panel">
+      <h1>DEAD TOWN</h1>
+      <p class="sub">4-player co-op survival · voice chat</p>
+
+      <div id="lobby-start">
+        <label>Your name <input id="name" maxlength="14" placeholder="Survivor"></label>
+        <label class="row"><input type="checkbox" id="use-mic" checked> Use microphone</label>
+        <button id="btn-create" class="primary">Create room</button>
+        <div class="or">or join a friend</div>
+        <div class="row">
+          <input id="join-code" maxlength="5" placeholder="Room code" autocomplete="off">
+          <button id="btn-join">Join</button>
+        </div>
+        <button id="btn-solo" class="ghost">Practice solo (with 3 bots)</button>
+      </div>
+
+      <p id="lobby-status" class="status"></p>
+    </div>
+  </section>
+
+  <!-- Squad lobby (over the 3D squad stage) -->
+  <section id="squad" hidden>
+    <div class="sq-top">
+      <div class="sq-room">ROOM <b id="squad-code">-----</b> <span id="squad-count"></span>
+        <button id="squad-copy" class="small">🔗 Invite</button></div>
+      <div class="sq-right"><button id="squad-controls" class="small">⚙ Controls</button><button id="squad-leave" class="small">⟵ Leave</button></div>
+    </div>
+    <div id="squad-tags"></div>
+    <div class="sq-title"><b>DEAD TOWN</b><span>Story · Chapter 1: Lights Out · Squad of up to 4</span></div>
+    <div class="sq-bottom">
+      <p id="squad-hint"></p>
+      <button id="squad-go">START</button>
+    </div>
+  </section>
+
+  <!-- Results after a match -->
+  <section id="results" hidden>
+    <div class="res-card">
+      <h2 id="res-title"></h2>
+      <p id="res-sub"></p>
+      <div id="res-stats"></div>
+      <table><thead><tr><th>Survivor</th><th>Kills</th><th>Revives</th><th></th></tr></thead><tbody id="res-team"></tbody></table>
+      <button id="res-lobby" class="primary">Back to lobby</button>
+      <p id="res-wait" class="hint">Waiting for the host to go back to the lobby…</p>
+    </div>
+  </section>
+
+  <!-- HUD -->
+  <section id="hud" hidden>
+    <div id="crosshair"></div>
+    <div id="hitmarker"></div>
+    <div id="damage"></div>
+    <div id="team"></div>
+    <div id="wave"></div>
+    <div id="center-msg"></div>
+    <div id="prompt"></div>
+    <div id="vitals">
+      <div class="bar"><div id="hp-fill"></div></div>
+      <div id="ammo"></div>
+    </div>
+    <div id="mic-state"></div>
+    <div id="objective"></div>
+    <div id="markers"></div>
+    <div id="killfeed"></div>
+    <div id="radio"></div>
+    <div id="ring" hidden><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" class="bg"/><circle cx="20" cy="20" r="17" class="fg"/></svg><span></span></div>
+    <div id="help-markers"></div>
+    <div id="layout-bar" hidden>
+      <div class="lb-row"><b>⚙ Customize controls</b><span id="layout-name"></span></div>
+      <div class="lb-row">
+        <label>Size <input id="layout-size" type="range" min="50" max="180" value="100"></label>
+        <label>Opacity <input id="layout-op" type="range" min="15" max="100" value="100"></label>
+        <label>All buttons <input id="layout-allop" type="range" min="15" max="100" value="100"></label>
+      </div>
+      <div class="lb-row lb-btns"><button id="layout-reset">Reset</button><button id="layout-cancel">Cancel</button><button id="layout-save">Save</button></div>
+    </div>
+    <div id="bag" hidden>
+      <div class="bag-head"><b>🎒 Backpack</b><span id="bag-slots"></span><button id="bag-close" aria-label="Close">✕</button></div>
+      <div id="bag-grid"></div>
+      <div id="bag-detail"></div>
+    </div>
+    <div id="note" hidden></div>
+    <div id="notes-count"></div>
+    <div id="click-to-play">Click to play<br><small>WASD move · Shift sprint · Space jump · Mouse aim/shoot · R reload · 1/2 weapons · E revive · M mute · V push-to-talk</small></div>
+  </section>
+
+  <section id="touch" hidden></section>
+  <div id="rotate">📱↻<br>Turn your phone sideways</div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
