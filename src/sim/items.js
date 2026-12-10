@@ -1,18 +1,22 @@
 /**
  * Everything that goes in the backpack. Data only.
- *  kind: med | food | tool | melee | bag | ammo | material
+ *  kind: med | food | tool | melee | bag | ammo | material | throw
+ *  boost: adds to the boost bar (heals slowly over time, fast when high, and you run a bit faster)
+ *  walk: you can keep walking while using it
  *  heal/cap: hp healed and the most it can heal you to; time: seconds to use
  *  stack: how many fit in one backpack slot
  *  melee: damage when swung (best melee item in your bag is your melee weapon)
  */
 export const ITEMS = {
-  bandage: { name: 'Bandage', icon: '🩹', kind: 'med', heal: 15, cap: 75, time: 3, stack: 10, color: '#f0e6d8' },
-  painkillers: { name: 'Painkillers', icon: '💊', kind: 'med', heal: 30, cap: 100, time: 4, stack: 5, color: '#e8e8f0' },
+  bandage: { name: 'Bandage', icon: '🩹', kind: 'med', heal: 15, cap: 75, time: 3, stack: 10, walk: true, color: '#f0e6d8' },
+  painkillers: { name: 'Painkillers', icon: '💊', kind: 'med', boost: 60, time: 6, stack: 5, walk: true, color: '#e8e8f0' },
   medkit: { name: 'Med kit', icon: '⛑️', kind: 'med', heal: 100, cap: 100, time: 7, stack: 2, color: '#d22b1f' },
-  energy: { name: 'Energy drink', icon: '🥤', kind: 'food', heal: 10, cap: 100, time: 2, stack: 4, boost: 20, color: '#3ad16b' },
+  energy: { name: 'Energy drink', icon: '🥤', kind: 'food', boost: 40, time: 4, stack: 5, walk: true, color: '#3ad16b' },
   beans: { name: 'Canned beans', icon: '🥫', kind: 'food', heal: 20, cap: 100, time: 3, stack: 4, color: '#c9a03a' },
   water: { name: 'Water bottle', icon: '💧', kind: 'food', heal: 8, cap: 100, time: 1.5, stack: 4, color: '#6ab8ff' },
   ammo: { name: 'Rifle ammo', icon: '📦', kind: 'ammo', rounds: 30, stack: 1, color: '#c9a03a' },
+  grenade: { name: 'Frag grenade', icon: '💣', kind: 'throw', stack: 3, color: '#4a5a32', hint: 'Select, aim the arc, fire to throw. Explodes after 3 s' },
+  molotov: { name: 'Molotov', icon: '🍾', kind: 'throw', stack: 3, color: '#c9701a', hint: 'Select, aim the arc, fire to throw. Burns the ground' },
 
   hammer: { name: 'Hammer', icon: '🔨', kind: 'tool', melee: 50, stack: 1, color: '#7a5232', hint: 'Board up doors (with planks + nails)' },
   crowbar: { name: 'Crowbar', icon: '⛏️', kind: 'tool', melee: 60, stack: 1, color: '#b8452a', hint: 'Pry open locked doors' },
@@ -38,12 +42,21 @@ export const FIST_DAMAGE = 25;
 /** What a toolbox contains when opened. */
 export const TOOLBOX = [['hammer', 1], ['nails', 4], ['screwdriver', 1], ['tape', 1]];
 
-/** Loot tables per place. Each room draws a couple of items. */
+/** How many of an item one pile holds. */
+export const PILE = { planks: 2, nails: 3, bandage: 3, beans: 1, water: 1, batteries: 2, tape: 1, grenade: 1, molotov: 1, energy: 1 };
+
+/**
+ * Loot tables per place, like PUBG: medicine in the pharmacy, guns stuff at the police station,
+ * drinks and backpacks in the general store, bottles and fuel (molotovs) in the garage.
+ * Each room draws a couple of items, re-rolled every match.
+ */
 export const LOOT_TABLES = {
   house: ['bandage', 'bandage', 'painkillers', 'beans', 'water', 'hammer', 'nails', 'planks', 'planks', 'screwdriver', 'flashlight', 'bag1', 'energy'],
-  shop: ['beans', 'beans', 'water', 'water', 'energy', 'energy', 'bandage', 'painkillers', 'medkit', 'tape', 'batteries', 'bag1'],
+  shop: ['energy', 'energy', 'energy', 'beans', 'water', 'water', 'bandage', 'bandage', 'bag1', 'bag1', 'bag2', 'tape', 'batteries', 'flashlight'],
+  pharmacy: ['bandage', 'bandage', 'bandage', 'medkit', 'medkit', 'painkillers', 'painkillers', 'energy'],
+  police: ['ammo', 'ammo', 'ammo', 'grenade', 'grenade', 'grenade', 'molotov', 'bag2', 'bandage', 'medkit', 'flashlight'],
   apartment: ['bandage', 'medkit', 'beans', 'water', 'energy', 'bat', 'planks', 'nails', 'painkillers', 'bag2', 'tape'],
-  garage: ['hammer', 'crowbar', 'wrench', 'saw', 'nails', 'planks', 'planks', 'tape', 'toolbox', 'screwdriver', 'bat', 'ammo'],
+  garage: ['hammer', 'crowbar', 'wrench', 'saw', 'nails', 'planks', 'tape', 'toolbox', 'screwdriver', 'bat', 'ammo', 'molotov', 'molotov'],
   locked: ['medkit', 'medkit', 'bag2', 'painkillers', 'ammo', 'ammo', 'energy'],
   outside: ['ammo', 'ammo', 'ammo', 'planks', 'bandage', 'water', 'crowbar', 'nails', 'saw', 'wrench'],
 };

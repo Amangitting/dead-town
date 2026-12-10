@@ -1,16 +1,26 @@
 /**
  * Items lying around town (in rooms, lots, behind locked doors) waiting to go into a backpack.
- * The level places the same loot on every peer (same seed); the host says which pieces are taken
- * and adds dropped ones. Taken flags travel as a compact string, drops as a short list.
+ * The level places the same loot spots on every peer (same seed); each match re-rolls what lies
+ * on them from a seed the host shares, so every match differs like PUBG. The host says which pieces
+ * are taken and adds dropped ones. Taken flags travel as a compact string, drops as a short list.
  */
+import { makeRng } from './rng.js';
+import { LOOT_TABLES, PILE } from './items.js';
+
 export class LootSet {
   constructor(levelLoot) {
     this.base = levelLoot;
     this.reset();
   }
 
-  reset() {
-    this.list = this.base.map((l, id) => ({ id, ...l, taken: false }));
+  /** seed: re-roll what lies on each spot (same result on every peer for the same seed). */
+  reset(seed = this.seed ?? null) {
+    this.seed = seed;
+    const rng = seed == null ? null : makeRng(seed);
+    this.list = this.base.map((l, id) => {
+      const type = rng && l.table ? rng.pick(LOOT_TABLES[l.table]) : l.type;
+      return { id, ...l, type, count: rng && l.table ? PILE[type] || 1 : l.count, taken: false };
+    });
     this.dropped = 0;
     this.version = 0;
   }

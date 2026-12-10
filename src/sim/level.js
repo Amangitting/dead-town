@@ -4,7 +4,7 @@
  * Both the physics builder and the renderer read this, so every peer gets the same town.
  */
 import { makeRng } from './rng.js';
-import { LOOT_TABLES } from './items.js';
+import { LOOT_TABLES, PILE } from './items.js';
 import { restY } from './propTypes.js';
 import { openBuildings } from './buildings.js';
 import { NOTES } from './story.js';
@@ -158,22 +158,24 @@ export function buildLevel(seed = 1337) {
   return L;
 }
 
-/** How many of an item one pile holds. */
-const PILE = { planks: 2, nails: 3, bandage: 2, beans: 1, water: 1, batteries: 2, tape: 1 };
 
 /**
  * Loot to find: a couple of things in every room (picked from the building's kind), more along the
  * back lots and pavements. Uses its own random stream so mission spots don't move. y is floor height.
  */
+/** Pieces of loot per room: stores are well stocked, homes less so. */
+const ROOM_LOOT = { shop: 5, pharmacy: 5, police: 4 };
+
 function placeLoot(L, rng, backLot) {
   const out = [];
-  const put = (type, x, z, y) => out.push({ type, count: PILE[type] || 1, x, y, z });
+  // table: which loot table the spot draws from, so each match can re-roll it (LootSet.reset(seed)).
+  const put = (type, x, z, y, table = null) => out.push({ type, count: PILE[type] || 1, x, y, z, table });
   for (const b of L.interiors) {
-    const table = LOOT_TABLES[b.role] || LOOT_TABLES.house;
+    const tname = LOOT_TABLES[b.role] ? b.role : 'house', table = LOOT_TABLES[tname];
     for (const r of b.rooms) {
       if (r.hall) continue;
-      const n = r.roof ? 1 : 2;
-      for (let i = 0; i < n; i++) put(rng.pick(table), r.x + rng.range(-1.2, 1.2), r.z + rng.range(-0.9, 0.9), r.y);
+      const n = r.roof ? 1 : (ROOM_LOOT[b.role] || 2);
+      for (let i = 0; i < n; i++) put(rng.pick(table), r.x + rng.range(-1.2, 1.2), r.z + rng.range(-0.9, 0.9), r.y, tname);
     }
   }
   // Always somewhere in town: one of each tool, plus med kits.
@@ -184,12 +186,12 @@ function placeLoot(L, rng, backLot) {
   }
   for (let i = 0; i < 14; i++) {
     const { x, z } = backLot(rng.chance(0.5) ? 1 : -1, rng.chance(0.5) ? 1 : -1);
-    put(rng.pick(LOOT_TABLES.outside), x + rng.range(-3, 3), z + rng.range(-3, 3), 0);
+    put(rng.pick(LOOT_TABLES.outside), x + rng.range(-3, 3), z + rng.range(-3, 3), 0, 'outside');
   }
   for (let i = 0; i < 10; i++) {
     const t = rng.range(10, 80) * (rng.chance(0.5) ? 1 : -1), lat = (L.road + 1.2) * (rng.chance(0.5) ? 1 : -1);
     const [x, z] = rng.chance(0.5) ? [lat, t] : [t, lat];
-    put(rng.pick(LOOT_TABLES.outside), x, z, 0);
+    put(rng.pick(LOOT_TABLES.outside), x, z, 0, 'outside');
   }
   return out;
 }

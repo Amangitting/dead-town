@@ -16,6 +16,7 @@ import { CameraRig } from '../render/cameraRig.js';
 import { MissionView } from '../render/missionView.js';
 import { BuildingView } from '../render/buildingView.js';
 import { LootView } from '../render/lootView.js';
+import { addShopSigns } from '../render/shopSigns.js';
 import { locate } from '../sim/buildings.js';
 import { ObjectiveView } from '../ui/objectiveView.js';
 import { EventPresenter } from './eventPresenter.js';
@@ -56,6 +57,7 @@ export class GameController {
     this.effects = new Effects(renderer.scene);
     this.missionView = new MissionView(renderer.scene, level.sites);
     this.buildingView = new BuildingView(renderer.scene, level.interiors, level.notes);
+    addShopSigns(renderer.scene, level.interiors);
     this.lootView = new LootView(renderer.scene, (obj, x, y, z) => this.buildingView.attach(obj, x, y, z));
     this.objectives = new ObjectiveView();
     this.rig = new CameraRig(renderer.camera, (from, dir, max) => {
@@ -354,6 +356,8 @@ export class GameController {
       });
       const meRow = players.find((o) => o.id === this.localId);
       this.actionUi = meRow?.act > 0 ? { pct: meRow.act, label: this.actLabel || 'Working…' } : null;
+      // High boost: a little faster. Bandaging or drinking on the move: slow walk (like PUBG).
+      this.player.speedMul = ((meRow?.boost || 0) >= CFG.BOOST.fastAt ? CFG.BOOST.fast : 1) * (this.actionUi ? 0.5 : 1);
       this.#reviveUi(players);
       this.bag.render(this.items.state());
       this.lootView.update(this.session.loot, dt);

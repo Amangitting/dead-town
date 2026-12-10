@@ -36,7 +36,8 @@ export class LocalPlayer {
     this.stance = 'stand';
     this.carrying = false;   // set by the game when holding an object
     this.dragging = false;
-    this.hands = 1;          // what's in hand (pose.w), set by the game: changes run speed   // set by the game when pushing/pulling something big
+    this.hands = 1;          // what's in hand (pose.w), set by the game: changes run speed
+    this.speedMul = 1;       // boost / using an item while walking, set by the game   // set by the game when pushing/pulling something big
     this.emoteT = 0;
   }
 
@@ -87,7 +88,7 @@ export class LocalPlayer {
     let maxSpeed = down ? 0.9 : (input.sprint && this.stance === 'stand' && !this.carrying && !this.dragging ? P.sprint : P.walk) * st.speed;
     if (this.carrying) maxSpeed *= 0.75;
     if (this.dragging) maxSpeed *= 0.55;
-    maxSpeed *= P.handSpeed[this.hands] ?? 1;
+    maxSpeed *= (P.handSpeed[this.hands] ?? 1) * this.speedMul;
     let mx = input.right, mz = -input.forward;            // local move: -z is forward
     const len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }

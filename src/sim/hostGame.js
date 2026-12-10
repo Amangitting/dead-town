@@ -188,13 +188,17 @@ export class HostGame {
   }
 
   start() {
-    if (this.phase !== 'lobby') { this.props.reset(); this.doors.reset(); this.survival.reset(); this.pendingBooms = []; this.events.push({ t: 'reset' }); }
+    if (this.phase !== 'lobby') { this.props.reset(); this.doors.reset(); this.pendingBooms = []; this.events.push({ t: 'reset' }); }
+    // Fresh loot every match (clients re-roll from the same seed).
+    this.lootSeed = Math.floor(Math.random() * 1e9);
+    this.survival.reset(this.lootSeed);
+    this.events.push({ t: 'loot', seed: this.lootSeed });
     this.phase = 'playing';
     this.kills = 0;
     this.time = 0;
     this.zombies.clear();
     for (const p of this.players.values()) {
-      Object.assign(p, { hp: P.maxHp, state: 'alive', bleed: 0, revive: 0, kills: 0, revives: 0, cb: null, reviver: null, ready: false });
+      Object.assign(p, { hp: P.maxHp, state: 'alive', bleed: 0, revive: 0, kills: 0, revives: 0, cb: null, reviver: null, ready: false, boost: 0 });
       this.#respawn(p);
     }
     this.events.push({ t: 'start' });
@@ -399,7 +403,7 @@ export class HostGame {
   snapshot(fullProps) {
     return {
       g: this.gameInfo(),
-      pl: [...this.players.values()].map((p) => [p.id, p.slot, r2(p.x), r2(p.y), r2(p.z), r2(p.yaw), r2(p.pitch), r2(p.spd), Math.round(p.hp), STATES.indexOf(p.state), r2(p.revive / P.reviveTime), Math.ceil(p.bleed), p.kills, p.st, p.em, p.e, p.cb || '', p.reviver || '', r2(this.survival.actPct(p.id)), p.w ?? 1, r2(p.rl || 0)]),
+      pl: [...this.players.values()].map((p) => [p.id, p.slot, r2(p.x), r2(p.y), r2(p.z), r2(p.yaw), r2(p.pitch), r2(p.spd), Math.round(p.hp), STATES.indexOf(p.state), r2(p.revive / P.reviveTime), Math.ceil(p.bleed), p.kills, p.st, p.em, p.e, p.cb || '', p.reviver || '', r2(this.survival.actPct(p.id)), p.w ?? 1, r2(p.rl || 0), Math.round(p.boost || 0)]),
       z: this.zombies.snapshot(),
       pr: this.props.snapshot(fullProps),
       lt: this.survival.lootSnapshot(fullProps),

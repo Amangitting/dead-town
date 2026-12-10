@@ -33,7 +33,11 @@ export class ClientSession extends Emitter {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('The host did not answer.')), 10000);
       room.on('message', (_from, msg) => {
-        if (msg?.t === 'welcome') { clearTimeout(timer); s.seed = msg.seed; s.phase = msg.phase; s.spawn = msg.spawn; resolve(s); }
+        if (msg?.t === 'welcome') {
+          clearTimeout(timer);
+          if ((msg.build ?? 0) !== CFG.BUILD) { reject(new Error((msg.build ?? 0) > CFG.BUILD ? 'Your game is out of date. Refresh this page (pull down or press F5), then join again.' : 'The host has an older version of the game. Ask them to refresh their page and create the room again.')); return; }
+          s.seed = msg.seed; s.lootSeed = msg.lootSeed; s.phase = msg.phase; s.spawn = msg.spawn; resolve(s);
+        }
         else if (msg?.t === 'full') { clearTimeout(timer); reject(new Error('That room is full (4 players).')); }
         s.#onMessage(msg);
       });
@@ -49,6 +53,7 @@ export class ClientSession extends Emitter {
     this.props = new PropSet(phys, level.props, false);
     this.doors = new DoorSet(phys, level.interiors);
     this.loot = new LootSet(level.loot || []);
+    if (this.lootSeed != null) this.loot.reset(this.lootSeed);   // joined mid-match: same loot as everyone
     this.inv = null;
     this.zombieMirrors = new RemoteBodies(phys, 'zombie', GROUPS.zombie, true);
     this.playerMirrors = new RemoteBodies(phys, 'player', GROUPS.player, false);
@@ -103,6 +108,7 @@ export class ClientSession extends Emitter {
     for (const ev of e) {
       if (ev.t === 'boom' && ev.prop != null) this.props.remove(ev.prop);
       if (ev.t === 'reset') { this.props.reset(); this.doors.reset(); this.loot.reset(); }
+      if (ev.t === 'loot') this.loot.reset(ev.seed);
       if (ev.t === 'cut' && ev.prop != null) this.props.remove(ev.prop);
     }
     return e;

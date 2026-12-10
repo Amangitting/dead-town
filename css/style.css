@@ -51,6 +51,12 @@ button.small { padding: 4px 10px; font-size: 12px; }
 #vitals { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); width: 320px; text-align: center; }
 #vitals .bar { height: 10px; background: rgba(0,0,0,.55); border: 1px solid #555; border-radius: 5px; overflow: hidden; }
 #hp-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #c22, #e55); transition: width .2s; }
+/* PUBG-style boost bar: 4 segments (20 / 60 / 90 / 100) over the health bar, hidden when empty */
+#vitals .bar.boost { position: relative; height: 7px; margin-bottom: 3px; border-color: #3a3a1a; }
+#vitals .bar.boost.empty { visibility: hidden; }
+#boost-fill { height: 100%; width: 0; background: linear-gradient(90deg, #e0a020, #ffd34a); transition: width .3s; }
+#vitals .bar.boost i { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(0,0,0,.7); }
+#vitals .bar.boost i:nth-of-type(1) { left: 20%; } #vitals .bar.boost i:nth-of-type(2) { left: 60%; } #vitals .bar.boost i:nth-of-type(3) { left: 90%; }
 #ammo { margin-top: 6px; font-size: 22px; font-weight: 700; text-shadow: 0 1px 3px #000; }
 #mic-state { position: absolute; right: 18px; bottom: 18px; padding: 6px 10px; background: rgba(0,0,0,.5); border-radius: 8px; font-size: 13px; }
 #mic-state.live { box-shadow: 0 0 0 2px #5ee36b; }

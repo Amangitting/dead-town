@@ -16,10 +16,13 @@ const DOOR_H = 2.3;
 /** Which buildings open up, found near these spots. Roles drive the layout and furniture. */
 const OPENINGS = [
   { role: 'house', name: 'Corner house', near: [-14, -30], floors: 2 },
-  { role: 'shop', name: 'Corner shop', near: [16, -40], floors: 1 },
+  { role: 'shop', name: 'General store', near: [16, -40], floors: 1 },
   { role: 'apartment', name: 'Marigold Apartments', near: [-15, 46], floors: 3, roof: true },
   { role: 'house', name: 'Blue house', near: [15, 60], floors: 2 },
   { role: 'garage', name: 'Garage', near: [-46, -15], floors: 1 },
+  // Added later: keep these at the end so mission building ids don't move.
+  { role: 'pharmacy', name: 'Pharmacy', near: [17, 18], floors: 1, sign: true },
+  { role: 'police', name: 'Police station', near: [57, 17], floors: 2, sign: true },
 ];
 
 const FURNITURE = {
@@ -27,6 +30,8 @@ const FURNITURE = {
   apartment: [['sofa', 'tv', 'table'], ['bed', 'wardrobe'], ['fridge', 'shelf', 'chair']],
   shop: [['shelf', 'shelf', 'smallcrate', 'crate'], ['fridge', 'fridge', 'shelf', 'smallcrate']],
   garage: [['crate', 'tire', 'tire', 'barrel'], ['crate', 'shelf', 'redbarrel', 'tire']],
+  pharmacy: [['shelf', 'shelf', 'shelf', 'table'], ['fridge', 'shelf', 'smallcrate']],
+  police: [['table', 'chair', 'chair', 'shelf'], ['wardrobe', 'wardrobe', 'crate'], ['bed', 'table', 'chair']],
 };
 
 /** Picks buildings, marks them open, and returns the interior data for each. */
@@ -190,7 +195,7 @@ function buildInterior(b, spec, id, rng, addProp) {
 
   const min = F.pt(-hu, -hv), max = F.pt(hu, hv);
   return {
-    id, role: spec.role, name: spec.name, floors, roof: !!spec.roof, roofY, style: b.style,
+    id, role: spec.role, name: spec.name, sign: !!spec.sign || spec.role === 'shop', floors, roof: !!spec.roof, roofY, style: b.style,
     bounds: { x0: Math.min(min.x, max.x), x1: Math.max(min.x, max.x), z0: Math.min(min.z, max.z), z1: Math.max(min.z, max.z) },
     boxes, doors, nav, links, rooms,
     entrance: F.pt(hallU, hv + 2),

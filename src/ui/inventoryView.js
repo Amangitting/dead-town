@@ -47,9 +47,10 @@ export class InventoryView {
     this.grid.innerHTML = cells.join('') || '<p class="bag-empty">Empty. Pick things up with ✋.</p>';
     const x = state.list.find((it) => it.type === this.selected);
     if (!x) { this.detail.innerHTML = '<p>Tap an item.</p>'; return; }
-    const usable = x.def.heal || x.def.kind === 'box';
+    const usable = x.def.heal || x.def.boost || x.def.kind === 'box' || x.def.kind === 'throw';
+    const verb = x.def.kind === 'box' ? 'Open' : x.def.kind === 'throw' ? 'Hold' : 'Use';
     const what = x.def.heal ? `Heals ${x.def.heal} HP (up to ${x.def.cap}) · ${x.def.time}s` : x.def.hint || (x.def.melee ? `Melee: ${x.def.melee} damage` : '');
     this.detail.innerHTML = `<b>${x.def.icon} ${x.def.name}${x.count > 1 ? ` ×${x.count}` : ''}</b><p>${what}${x.def.melee && x.def.hint ? ` · Melee ${x.def.melee}` : ''}</p>
-      <div class="bag-btns">${usable ? `<button data-do="use">${x.def.kind === 'box' ? 'Open' : 'Use'}</button>` : ''}<button data-do="drop">Drop 1</button>${x.count > 1 ? '<button data-do="dropall">Drop all</button>' : ''}</div>`;
+      <div class="bag-btns">${usable ? `<button data-do="use">${verb}</button>` : ''}<button data-do="drop">Drop 1</button>${x.count > 1 ? '<button data-do="dropall">Drop all</button>' : ''}</div>`;
   }
 }

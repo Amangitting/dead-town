@@ -32,6 +32,9 @@ export const CFG = {
   },
   HEADSHOT: 2.5,
 
+  // Boost bar (energy drinks, painkillers): drains in ~3 min, heals hp/s by level, speeds you up when high.
+  BOOST: { drain: 0.55, healLow: 0.4, healMid: 0.8, healHigh: 1.3, fastAt: 60, fast: 1.06 },
+
   BARREL: { radius: 6.5, damage: 240, impulse: 16, playerDamage: 25 },
 
   CORPSE: { max: 14, life: 25 },
@@ -39,6 +42,8 @@ export const CFG = {
   VOICE: { fullDist: 8, fadeDist: 45, minGain: 0.15, speakThreshold: 0.035 },
 
   ROOM_PREFIX: 'deadtown-v1-',
+  // Bump when the town, loot or network format changes: players on an older copy are told to refresh.
+  BUILD: 3,
   // Relay for phones on mobile data / strict routers (see net/iceServers.js). Empty = STUN only.
   TURN_CREDENTIALS_URL: '',
 };

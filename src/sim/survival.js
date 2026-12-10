@@ -15,6 +15,7 @@ import { feetOf } from './nav.js';
 const P = CFG.PLAYER;
 const REACH = 2.0;             // how close loot, doors and furniture must be
 const MOVE_CANCEL = 0.8;       // walking this far away cancels what you are doing
+const BOOST = CFG.BOOST;
 const MELEE = { range: 2.2, cone: 0.5, cooldown: 0.55 };
 const SAWABLE = new Set(['chair', 'table', 'shelf', 'sofa', 'bed', 'wardrobe', 'crate', 'smallcrate']);
 
@@ -41,9 +42,9 @@ export class SurvivalSystem {
   addPlayer(pid) { this.inv.set(pid, new Inventory()); this.#dirty(pid); }
   removePlayer(pid) { this.inv.delete(pid); this.acts.delete(pid); this.versions.delete(pid); }
 
-  /** New match: empty backpacks, loot back in place. */
-  reset() {
-    this.loot.reset();
+  /** New match: empty backpacks, fresh loot (re-rolled from lootSeed). */
+  reset(lootSeed) {
+    this.loot.reset(lootSeed);
     for (const [pid, inv] of this.inv) { inv.clear(); this.#dirty(pid); }
     this.acts.clear();
     this.sentLoot = -1;
@@ -84,7 +85,7 @@ export class SurvivalSystem {
   update(dt) {
     for (const [pid, a] of this.acts) {
       const p = this.game.players.get(pid);
-      if (!p || p.state !== 'alive' || p.cb || Math.hypot(p.x - a.x, p.z - a.z) > MOVE_CANCEL) {
+      if (!p || p.state !== 'alive' || p.cb || (!a.walk && Math.hypot(p.x - a.x, p.z - a.z) > MOVE_CANCEL)) {
         this.acts.delete(pid);
         this.game.events.push({ t: 'actstop', pid, why: 'moved' });
         continue;
@@ -93,6 +94,16 @@ export class SurvivalSystem {
       if (a.t >= a.total) { this.acts.delete(pid); a.done(); }
     }
     for (const [pid, t] of this.meleeT) this.meleeT.set(pid, Math.max(0, t - dt));
+    for (const p of this.game.players.values()) this.#boostTick(p, dt);
+  }
+
+  /** PUBG-style boost: drains over ~3 minutes and heals slowly meanwhile (faster when the bar is high). */
+  #boostTick(p, dt) {
+    if (!(p.boost > 0)) return;
+    if (p.state !== 'alive') { p.boost = 0; return; }
+    p.boost = Math.max(0, p.boost - dt * BOOST.drain);
+    const rate = p.boost >= 60 ? BOOST.healHigh : p.boost >= 20 ? BOOST.healMid : BOOST.healLow;
+    p.hp = Math.min(P.maxHp, p.hp + rate * dt);
   }
 
   // ---- picking things up and dropping them -----------------------------------------------
@@ -130,6 +141,16 @@ export class SurvivalSystem {
       this.game.events.push({ t: 'opened', pid: p.id, type });
       return;
     }
+    if (def.boost) {
+      if ((p.boost || 0) >= 99) { this.game.events.push({ t: 'cantheal', pid: p.id, type, boost: true }); return; }
+      this.#start(p, `use:${type}`, def.time, `Using ${def.name}`, () => {
+        if (!inv.remove(type)) return;
+        p.boost = Math.min(100, (p.boost || 0) + def.boost);
+        this.#dirty(p.id);
+        this.game.events.push({ t: 'boosted', pid: p.id, type, boost: Math.round(p.boost) });
+      }, def.walk);
+      return;
+    }
     if (!def.heal) return;
     if (p.hp >= Math.min(P.maxHp, def.cap)) { this.game.events.push({ t: 'cantheal', pid: p.id, type }); return; }
     this.#start(p, `use:${type}`, def.time, `Using ${def.name}`, () => {
@@ -137,7 +158,7 @@ export class SurvivalSystem {
       p.hp = Math.max(p.hp, Math.min(def.cap, p.hp + def.heal));
       this.#dirty(p.id);
       this.game.events.push({ t: 'healed', pid: p.id, type, hp: Math.round(p.hp) });
-    });
+    }, def.walk);
   }
 
   // ---- tools ---------------------------------------------------------------------------------
@@ -194,8 +215,9 @@ export class SurvivalSystem {
     if (best) this.game.meleeHit(p.id, best.id, inv.meleeDamage());
   }
 
-  #start(p, kind, total, label, done) {
-    this.acts.set(p.id, { kind, t: 0, total, x: p.x, z: p.z, label, done });
+  /** walk: you may keep walking (slowly) while it runs, like bandaging or drinking in PUBG. */
+  #start(p, kind, total, label, done, walk = false) {
+    this.acts.set(p.id, { kind, t: 0, total, x: p.x, z: p.z, label, done, walk });
     this.game.events.push({ t: 'actstart', pid: p.id, kind, label, time: total });
   }
 

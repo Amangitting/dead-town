@@ -112,6 +112,9 @@ export class HUD {
 
     const me = s.me;
     $('hp-fill').style.width = `${Math.max(0, me?.hp ?? 0)}%`;
+    const boost = Math.max(0, Math.min(100, Number(me?.boost) || 0));
+    $('boost-fill').style.width = `${boost}%`;
+    $('boost-fill').parentElement.classList.toggle('empty', boost <= 0);
     const g = s.gun;
     $('ammo').textContent = s.reloading ? `${g.def.name} · reloading…` : `${g.def.name}  ${g.mag} / ${g.reserve === Infinity ? '∞' : g.reserve}`;
 

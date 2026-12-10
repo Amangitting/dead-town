@@ -60,7 +60,8 @@ export class EventPresenter {
       case 'actstart': if (mine) g.actLabel = ev.label; break;
       case 'actstop': if (mine) g.hud.message(ev.why === 'hurt' ? 'Interrupted: you got hit!' : 'Stopped: you moved away', 1.5); break;
       case 'healed': if (mine) { g.hud.feed(`${ITEMS[ev.type].icon} Healed to ${ev.hp} HP`); g.sfx?.chime(); } break;
-      case 'cantheal': if (mine) g.hud.message(`${ITEMS[ev.type].name} can't heal you any further`, 2); break;
+      case 'cantheal': if (mine) g.hud.message(ev.boost ? 'Your boost is already full' : `${ITEMS[ev.type].name} can't heal you any further`, 2); break;
+      case 'boosted': if (mine) { g.hud.feed(`${ITEMS[ev.type].icon} Boost ${ev.boost}%: healing over time${ev.boost >= CFG.BOOST.fastAt ? ', running faster' : ''}`); g.sfx?.chime(); } break;
       case 'opened': if (mine) { g.hud.feed('🧰 Toolbox: hammer, nails, screwdriver, tape!'); g.sfx?.chime(); } break;
       case 'boarded': g.hud.feed(`🔨 ${mine ? 'You' : g.name(ev.pid)} boarded up a door`); g.sfx?.bash(); break;
       case 'unboarded': g.hud.feed(`⛏️ ${mine ? 'You' : g.name(ev.pid)} pried the planks off a door`); g.sfx?.bash(); break;

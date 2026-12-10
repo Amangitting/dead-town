@@ -50,7 +50,7 @@ export class HostSession extends Emitter {
         if (this.game.players.has(from)) return;
         if (this.game.full) { this.room.send(from, { t: 'full' }); setTimeout(() => this.room.kick(from), 300); return; }
         this.#admit(from, String(msg.name || 'Survivor').slice(0, 14), {});
-        this.room.send(from, { t: 'welcome', id: from, seed: this.seed, phase: this.game.phase, spawn: this.game.spawnOf(from) });
+        this.room.send(from, { t: 'welcome', id: from, seed: this.seed, lootSeed: this.game.lootSeed ?? null, build: CFG.BUILD, phase: this.game.phase, spawn: this.game.spawnOf(from) });
         this.#broadcastRoster();
         this.room.send(from, { t: 'snap', s: this.game.snapshot(true), ev: [] });
         break;
