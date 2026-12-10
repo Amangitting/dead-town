@@ -192,6 +192,7 @@ export class GameController {
     const end = hit ? hit.point : { x: o.x + d.x * g.range, y: o.y + d.y * g.range, z: o.z + d.z * g.range };
     const muzzle = this.#muzzlePos();
     this.effects.muzzle(muzzle);
+    this.views.shotBy(this.localId);
     this.effects.tracer(muzzle, [end.x, end.y, end.z]);
     this.sfx?.shot(null, this.loadout.currentKey);
     let hitTag = null;
@@ -245,7 +246,7 @@ export class GameController {
   }
 
   // ---- per-frame presentation ---------------------------------------------------------
-  frame(dt) {
+  frame(dt, alpha = 1) {
     const r = this.renderer;
     if (this.mode === 'lobby') {
       this.stage.update(dt, this.session.roster(), this.localId);
@@ -254,9 +255,12 @@ export class GameController {
     }
     const p = this.player;
     const now = performance.now() / 1000;
-    // Draw myself from local physics (smooth), everyone else from the session view.
+    // Draw myself between the last two physics ticks (no judder), everyone else from the session view.
+    const d = p.drawPos(alpha);
+    const feetD = d.y - (p.pos.y - p.feetY), eyeD = d.y + (p.eyeY - p.pos.y);
+    this.drawn = { x: d.x, z: d.z, feet: feetD };
     const players = this.view.players.map((v) => (v.id === this.localId
-      ? { ...v, x: p.pos.x, y: p.pos.y, z: p.pos.z, feet: p.feetY, yaw: p.yaw, pitch: p.pitch, spd: p.speed, st: ['stand', 'crouch', 'prone'].indexOf(p.stance), em: p.emoteT > 0 ? 1 : 0 }
+      ? { ...v, x: d.x, y: d.y, z: d.z, feet: feetD, yaw: p.yaw, pitch: p.pitch, spd: p.speed, st: ['stand', 'crouch', 'prone'].indexOf(p.stance), em: p.emoteT > 0 ? 1 : 0 }
       : v));
     for (let i = 0; i < players.length; i++) {
       const o = players[i];
@@ -274,13 +278,13 @@ export class GameController {
     this.views.updatePlayers(players, this.session.names, this.localId, dt, carriers);
     this.views.updateZombies(this.view.zombies, dt);
     this.views.updateRagdolls(this.ragdolls.list);
-    this.views.updateProps(this.session.props, this.#heldPose());
+    this.views.updateProps(this.session.props, this.#heldPose(), dt);
     this.effects.update(dt);
     this.where = this.mode === 'game' && p.state !== 'dead' ? locate(this.level.interiors, p.pos.x, p.feetY, p.pos.z) : null;
     this.buildingView.update(this.session.doors, this.where);
     const indoors = this.where && this.where.floor < this.where.b.floors;
     this.rig.setIndoor(!!indoors);
-    r.setRoomLight(indoors ? { x: p.pos.x, y: p.feetY + 2.6, z: p.pos.z } : null);
+    r.setRoomLight(indoors ? { x: d.x, y: feetD + 2.6, z: d.z } : null);
     const ms = this.view.game?.ms;
     this.missionView.update(this.mode === 'game' ? ms : null, now);
 
@@ -292,11 +296,11 @@ export class GameController {
       if (mate) this.rig.spectate(mate, now);
       r.followShadows(mate?.x ?? 0, mate?.z ?? 0);
     } else {
-      const eye = { x: p.pos.x, y: p.eyeY, z: p.pos.z };
+      const eye = { x: d.x, y: eyeD, z: d.z };
       const aim = this.rig.update(eye, p.yaw, p.pitch, dt, this.effects.shake, p.state === 'down');
       this.aim.origin.copy(aim.origin);
       this.aim.dir.copy(aim.dir);
-      r.followShadows(p.pos.x, p.pos.z);
+      r.followShadows(d.x, d.z);
       const fl = r.flashlight;
       fl.position.set(eye.x, eye.y + 0.1, eye.z);
       fl.target.position.copy(aim.origin).addScaledVector(aim.dir, 20);
@@ -384,7 +388,8 @@ export class GameController {
     if (!it) return null;
     const p = this.player, fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
     const hand = p.stance === 'prone' ? 0.3 : p.stance === 'crouch' ? 0.8 : 1.15;
-    return { id: it.id, x: p.pos.x + fx * 0.75, y: p.feetY + hand, z: p.pos.z + fz * 0.75, yaw: p.yaw };
+    const at = this.drawn || { x: p.pos.x, z: p.pos.z, feet: p.feetY };
+    return { id: it.id, x: at.x + fx * 0.75, y: at.feet + hand, z: at.z + fz * 0.75, yaw: p.yaw };
   }
 
   #groans(dt) {

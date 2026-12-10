@@ -24,6 +24,7 @@ export class LocalPlayer {
     this.body = body;
     this.collider = collider;
     this.pos = { x: spawn.x, y: CAPSULE_CENTER, z: spawn.z };
+    this.prev = { ...this.pos };      // position one tick ago, for smooth drawing
     this.vy = 0;
     this.yaw = 0;
     this.pitch = 0;
@@ -73,6 +74,7 @@ export class LocalPlayer {
   }
 
   update(dt, input) {
+    this.prev = { x: this.pos.x, y: this.pos.y, z: this.pos.z };
     this.yaw = input.yaw;
     this.pitch = input.pitch;
     this.emoteT = Math.max(0, this.emoteT - dt);
@@ -117,9 +119,17 @@ export class LocalPlayer {
     this.knock.z += (dz / l) * force * k;
   }
 
+  /** Where to draw me: between the last two physics ticks (alpha 0..1), so movement looks smooth. */
+  drawPos(alpha) {
+    const a = this.prev, b = this.pos;
+    if (Math.hypot(b.x - a.x, b.z - a.z) > 2) return { ...b };   // a jump (teleport): don't smear it
+    return { x: a.x + (b.x - a.x) * alpha, y: a.y + (b.y - a.y) * alpha, z: a.z + (b.z - a.z) * alpha };
+  }
+
   teleport(x, z) {
     this.setStance('stand');
     this.pos = { x, y: CAPSULE_CENTER + 0.05, z };
+    this.prev = { ...this.pos };
     this.vy = 0;
     this.body.setTranslation(this.pos, true);
     this.body.setNextKinematicTranslation(this.pos);
@@ -131,6 +141,7 @@ export class LocalPlayer {
   placeAt(x, y, z) {
     if (this.stance !== 'stand') this.setStance('stand');
     this.pos = { x, y, z };
+    this.prev = { ...this.pos };
     this.vy = 0;
     this.speed = 0;
     this.body.setTranslation(this.pos, true);

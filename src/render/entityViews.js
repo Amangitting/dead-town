@@ -17,6 +17,7 @@ const ZOMBIE_TINTS = [null, '#9aa86a', '#7a8a9a', '#a07a6a', '#6a7a5a', '#b0a080
 
 const STANCE_CENTER = STANCE_IDS.map((k) => STANCES[k].halfHeight + CFG.PLAYER.radius);
 
+const TMP_V = new THREE.Vector3(), TMP_Q = new THREE.Quaternion();
 export class EntityViews {
   constructor(scene, camera) {
     this.scene = scene;
@@ -30,6 +31,9 @@ export class EntityViews {
   }
 
   // ---- players ----------------------------------------------------------------
+  /** Someone fired: kick their rifle. */
+  shotBy(pid) { this.players.get(pid)?.fire?.(); }
+
   /** list: player views; names: Map id -> name; localId: whose label we hide; carriers: Set of ids holding something */
   updatePlayers(list, names, localId, dt, carriers = new Set()) {
     const seen = new Set();
@@ -126,7 +130,10 @@ export class EntityViews {
 
   // ---- props ----------------------------------------------------------------------
   /** held: { id, x, y, z, yaw } to draw my own carried object at my hands (no network lag). */
-  updateProps(propSet, held) {
+  /** held: the thing in my hands (drawn at my hands). Everything else eases towards its physics pose,
+   *  so objects moved by the host (20 updates a second on friends' phones) glide instead of jumping. */
+  updateProps(propSet, held, dt = 0.016) {
+    const k = 1 - Math.exp(-dt * 22);
     for (const it of propSet.items) {
       let m = this.props.get(it.id);
       if (!m) { m = this.#propMesh(it.type); this.scene.add(m); this.props.set(it.id, m); }
@@ -138,8 +145,15 @@ export class EntityViews {
         continue;
       }
       const t = it.body.translation(), q = it.body.rotation();
-      m.position.set(t.x, t.y, t.z);
-      m.quaternion.set(q.x, q.y, q.z, q.w);
+      TMP_Q.set(q.x, q.y, q.z, q.w);
+      if (!m.userData.placed || m.position.distanceToSquared(TMP_V.set(t.x, t.y, t.z)) > 9) {
+        m.position.set(t.x, t.y, t.z);
+        m.quaternion.copy(TMP_Q);
+        m.userData.placed = true;
+      } else {
+        m.position.lerp(TMP_V, k);
+        m.quaternion.slerp(TMP_Q, k);
+      }
     }
   }
 

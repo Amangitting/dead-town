@@ -75,11 +75,16 @@ export class PropSet {
     const t = it.body.translation();
     const reach = Math.min(1.9, Math.max(0.6, Math.hypot(t.x - player.x, t.z - player.z)));
     it.draggers.set(pid, reach);
+    it.collider.setCollisionGroups(CARRIED);   // a dragged crate must not shove the people dragging it
     it.body.wakeUp();
     return true;
   }
 
-  letGo(pid) { for (const it of this.items) it.draggers.delete(pid); }
+  letGo(pid) {
+    for (const it of this.items) {
+      if (it.draggers.delete(pid) && !it.draggers.size && it.carrier == null && !it.lifted && !it.locked) it.collider.setCollisionGroups(GROUPS.prop);
+    }
+  }
 
   dropAllFor(pid) {
     for (const it of this.items) if (it.carrier === pid) this.release(it.id, null);
@@ -238,9 +243,11 @@ export class PropSet {
     for (const [id, x, y, z, qx, qy, qz, qw, c] of rows) {
       const it = this.items[id];
       if (!it?.alive) continue;
-      const mineNow = c === localId;
-      if (mineNow !== (it.carrier === localId)) it.collider.setCollisionGroups(mineNow || c === '*' ? CARRIED : GROUPS.prop);
       const drag = typeof c === 'string' && c.startsWith('>');
+      // Held, lifted or dragged things don't collide with players: their 20-per-second network
+      // steps would otherwise shove whoever is moving them (the "lag while carrying").
+      const soft = c === localId || c === '*' || drag;
+      if (soft !== !!it.soft) { it.soft = soft; it.collider.setCollisionGroups(soft ? CARRIED : GROUPS.prop); }
       it.carrier = c && c !== '*' && c !== '#' && !drag ? c : null;
       it.draggers = new Map(drag ? c.slice(1).split(',').map((k) => [k, 1]) : []);
       it.lifted = c === '*';

@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { Assets } from './assets.js';
+import { RifleRig } from './rifleRig.js';
 
 // Clip names differ per model; match by keyword (first match wins).
 const CLIP_KEYS = {
@@ -28,7 +29,7 @@ export class AnimatedCharacter {
     const c = Assets.character(name);
     if (!c) return null;
     const ch = new AnimatedCharacter(c, height, tint, tintAmount);
-    if (weapon) ch.#holdRifle();
+    if (weapon) { ch.#holdRifle(); if (ch.gun) ch.rifle = new RifleRig(ch.root, ch.model, ch.gun); }
     return ch;
   }
 
@@ -61,6 +62,7 @@ export class AnimatedCharacter {
     this.pose = new THREE.Group();          // crouch / prone / lying adjustments
     this.root.add(this.pose);
     this.pose.add(model);
+    this.model = model;
     model.rotation.y = Math.PI;             // models face +z; the game's "forward" is -z
     if (tint) {
       const col = new THREE.Color(tint);
@@ -114,7 +116,7 @@ export class AnimatedCharacter {
    * opts like animateHumanoid: { speed, dt, swing, state, stance (0 stand | 1 crouch | 2 prone), emote, carry, zombie }
    * Runs the mixer at a lower rate when far from the camera (far: true).
    */
-  update({ speed = 0, dt = 0.016, swing = 0, state = 'alive', stance = 0, emote = false, carry = false, far = false }) {
+  update({ speed = 0, dt = 0.016, swing = 0, state = 'alive', stance = 0, emote = false, carry = false, far = false, pitch = 0 }) {
     this.pose.rotation.set(0, 0, 0);
     this.pose.position.set(0, 0, 0);
     this.pose.scale.set(1, 1, 1);
@@ -137,7 +139,14 @@ export class AnimatedCharacter {
     if (far && this.skip % 3) { this.acc = (this.acc || 0) + dt; return; }
     this.mixer.update(dt + (this.acc || 0));
     this.acc = 0;
+    if (this.rifle) {
+      const busy = state !== 'alive' || emote || carry || stance === 2 || swing;
+      this.rifle.update(dt, pitch, busy ? 'off' : this.gaitNow === 'run' ? 'run' : 'aim');
+    }
   }
+
+  /** Recoil kick on the held rifle. */
+  fire() { this.rifle?.fire(); }
 
   /**
    * Idle / walk / run from a smoothed speed, with a gap between the thresholds so network jitter

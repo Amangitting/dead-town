@@ -89,7 +89,8 @@ function launch(session, world, voice) {
   const frame = (now) => {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    controller.frame(dt);
+    clock.pump();
+    controller.frame(dt, clock.alpha);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

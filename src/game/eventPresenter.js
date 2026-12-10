@@ -103,7 +103,7 @@ export class EventPresenter {
         break;
       }
       case 'shot':
-        if (!mine) { g.effects.tracer(ev.o, ev.p); g.effects.muzzle(ev.o); g.sfx?.shot([ev.o[0], ev.o[2]], ev.w); }
+        if (!mine) { g.views.shotBy(ev.pid); g.effects.tracer(ev.o, ev.p); g.effects.muzzle(ev.o); g.sfx?.shot([ev.o[0], ev.o[2]], ev.w); }
         break;
       case 'boom':
         g.effects.explosion([ev.x, ev.y, ev.z]);
