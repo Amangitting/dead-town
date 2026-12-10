@@ -35,22 +35,31 @@ export class ObjectiveView {
     this.clueCount = clues;
     this.newClue = Math.max(0, this.newClue - dt);
     const tracked = routes.find((r) => r[0] === this.track);
-    const best = tracked || routes.reduce((a, r) => (!a || r[2] > a[2] ? r : a), null);
+    // Not following a way yet: show the one you've done most of, or else the closest one, as a
+    // plain instruction, so there is always something clear to do.
+    const best = tracked || this.#suggest(routes, ms.tg || [], me);
+    const other = !tracked && routes.length > 1 ? ` · or tap for ${routes.length - 1} other way${routes.length > 2 ? 's' : ''}` : '';
     const line = ms.warn ? `⚠ ${ms.warn}`
       : this.newClue > 0 ? '📜 New clue found. Tap to read'
-      : tracked ? `${tracked[0]}: ${tracked[1]}`
-      : routes.length > 1 ? `${routes.length} ways to do it. Tap to choose`
-      : best ? best[1] : ms.text;
+      : best ? `▶ ${best[1]}${other}` : ms.text;
     const pct = best ? best[2] : 0;
-    const key = `${ms.m}|${line}|${Math.round(pct * 20)}`;
+    const key = `${ms.m}|${line}|${best?.[5] || ''}|${Math.round(pct * 20)}`;
     if (key !== this.key) {
       this.key = key;
       const head = ms.mi ? `ACT ${ms.mi}/${ms.mn || 3} · ${ms.m}` : ms.m;
       this.box.innerHTML = `<div class="mt">${esc(head)} <span class="more">▾</span></div>`
         + `<div class="st${ms.warn ? ' warn' : ''}">${esc(line)}</div>`
+        + (best?.[5] && !ms.warn ? `<div class="how">💡 ${esc(best[5])}</div>` : '')
         + (best ? `<div class="pb"><i style="width:${Math.round(pct * 100)}%"></i></div>` : '');
     }
     this.#markers([...extra, ...this.#pick(ms.tg || [], me)], project, me);
+  }
+
+  #suggest(routes, targets, me) {
+    const ahead = routes.reduce((a, r) => (r[2] > (a?.[2] ?? 0) ? r : a), null);
+    if (ahead) return ahead;
+    const far = (name) => Math.min(Infinity, ...targets.filter((t) => String(t[2]).startsWith(`${name}:`)).map((t) => Math.hypot(t[0] - me.x, t[1] - me.z)));
+    return routes.reduce((a, r) => (!a || far(r[0]) < far(a[0]) ? r : a), null);
   }
 
   /** Markers on screen: the tracked way's, or the closest few still to do (all of them are on the map). */

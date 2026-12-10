@@ -238,9 +238,11 @@ export class GameController {
   }
 
   #grabOrThrow() {
-    // Loot comes first when your hands are free and nobody needs carrying.
+    // Loot comes first when your hands are free and nobody needs carrying, unless a mission item
+    // (fuel can, battery) is right in front of you: that's what you came for.
     const pl = this.player, players = this.view.players;
-    if (!this.carry.held() && !this.carry.dragging() && !this.carry.carryingMate(players) && !this.carry.downedMate(players, pl.pos, 2.2)) {
+    const missionItem = this.carry.candidate(pl.pos, pl.yaw)?.def?.mission;
+    if (!missionItem && !this.carry.held() && !this.carry.dragging() && !this.carry.carryingMate(players) && !this.carry.downedMate(players, pl.pos, 2.2)) {
       const loot = this.items.lootNear(pl.pos, pl.feetY);
       if (loot) { this.items.take(loot); return; }
     }
@@ -468,6 +470,17 @@ export class GameController {
     this.touch?.setAim(!!this.#scope() && this.loadout.current.def.scope && !this.loadout.holstered, s.ads);
   }
 
+  /** Carrying a mission item: where to take it and how far, in plain words. */
+  #deliverHint(held, p) {
+    const name = PROP_NAMES[held.type] || held.type;
+    const drop = (this.view.game?.ms?.tg || []).find((t) => /DROP HERE$/.test(t[2]));
+    if (!drop) return `Carrying a ${name}.`;
+    const d = Math.round(Math.hypot(drop[0] - p.pos.x, drop[1] - p.pos.z));
+    return d > 4
+      ? `Carrying a ${name}: walk to the yellow DROP HERE marker (${d} m). It's delivered when you get there. (${this.input.touch ? 'Tap ✋' : 'G'} to put it down)`
+      : `Almost there! Step onto the DROP HERE spot.`;
+  }
+
   /** What the map shows right now: me, teammates and the current objectives. */
   #mapLive(players) {
     const p = this.player;
@@ -595,9 +608,11 @@ export class GameController {
     const held = this.carry.held();
     if (held) {
       return held.def.mission
-        ? `Carrying a ${PROP_NAMES[held.type] || held.type}. Take it to the marker! (${touch ? '🤾' : 'G'} to throw)`
+        ? this.#deliverHint(held, p)
         : `Holding a ${PROP_NAMES[held.type] || held.type}. ${touch ? 'Tap 🤾 or fire' : 'G or click'} to throw it at zombies!`;
     }
+    const near = this.carry.candidate(p.pos, p.yaw);
+    if (near?.def?.mission && !near.locked) return `${touch ? 'Tap ✋' : 'Press G'} to pick up the ${PROP_NAMES[near.type] || near.type} (mission item)`;
     const loot = this.items.lootNear(p.pos, p.feetY);
     if (loot) {
       const def = ITEMS[loot.type];

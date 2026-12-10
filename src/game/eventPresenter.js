@@ -35,13 +35,16 @@ export class EventPresenter {
         g.sfx?.chime();
         break;
       case 'stage':
-        g.hud.message('✔ Objective complete!', 2.5);
+        g.hud.message(ev.next ? `✔ Step done!\nNext: ${ev.next}` : `✔ ${ev.route || 'STEP'} DONE`, ev.next ? 5 : 3);
         g.sfx?.chime();
         break;
-      case 'delivered': g.sfx?.pickup(); g.hud.feed('⛽ Fuel delivered!'); break;
+      case 'delivered':
+        g.sfx?.chime();
+        g.hud.message(ev.n >= ev.of ? `⛽ ${ev.what} ${ev.n} of ${ev.of} delivered. All done!` : `⛽ ${ev.what} ${ev.n} of ${ev.of} delivered. Bring ${ev.of - ev.n} more`, 3.5);
+        break;
       case 'radio': g.hud.radio(ev.text); g.sfx?.radio(); break;
       case 'clue': g.hud.message('📜 CLUE FOUND', 2.5); g.hud.radio(ev.text, 12); g.sfx?.chime(); break;
-      case 'searched': if (ev.pid === g.localId) g.hud.feed(`🔍 ${ev.text}`); break;
+      case 'searched': if (ev.pid === g.localId) { g.hud.message(`🔍 ${ev.text}`, 2.5); g.sfx?.hit(); } break;
       case 'alarm': g.hud.message(`⚠ ${ev.text}`, 3.5); if (g.effects) g.effects.shake = Math.max(g.effects.shake || 0, 0.4); break;
       case 'dial': g.hud.feed(`📻 Dial ${ev.k}/3 set`); g.sfx?.pickup(); break;
       case 'won':

@@ -80,6 +80,7 @@ export class CarryController {
       return 'letgo';
     }
     if (this.held()) {
+      if (this.held().def.mission) { this.session.sendThrow([0, 0, 0], 0); return 'putdown'; }   // mission items: set down, never thrown
       this.session.sendThrow([aimDir.x, aimDir.y, aimDir.z], 1);
       return 'throw';
     }

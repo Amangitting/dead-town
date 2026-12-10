@@ -16,6 +16,20 @@ const SEARCH_SECS = 2;
 const WRONG_SECS = 0.8;            // how long a wrong box/dial must be held before it goes off
 const ALARM_ZOMBIES = 6;
 
+/** Plain 'how to' tips per step type, shown under the mission line. */
+const HOW = {
+  search: 'Go to a yellow SEARCH marker and hold E (or the ✋ button) until the bar fills. Not every spot has it.',
+  goto: 'Walk to the yellow marker. Press N for the map.',
+  reach: 'Walk into the marked building.',
+  hold: 'Stand at the marker and hold E until the bar fills. If you let go or get hit, it stops.',
+  deliver: 'Pick it up with G, walk onto the yellow DROP HERE spot. You cannot shoot while carrying.',
+  heavy: 'Hold E next to it to grab it, then walk. Two people move it faster.',
+  defend: 'Stay inside the circle and keep zombies away until the bar is full.',
+  pick: 'Walk to the marker and press G to pick it up.',
+  sequence: 'Use the marked switches in the right order: hold E at each one.',
+  blast: 'Throw a grenade (4) at it, or shoot a red barrel next to it.',
+};
+
 export class MissionDirector {
   constructor(game) {
     this.g = game;
@@ -155,11 +169,14 @@ export class MissionDirector {
 
   /** A route moved on; returns true when it finished the whole act. */
   #nextStep(rt) {
-    this.#push({ t: 'stage', mission: this.act.name, text: this.#fill(rt.step.text) });
+    const doneText = this.#fill(rt.step.text);
     this.g.respawnDead();
     rt.si += 1;
     rt.progress = 0;
     rt.data = {};
+    // Say what was just done and, if this way goes on, exactly what to do next.
+    const next = rt.si < rt.def.steps.length ? this.#fill(rt.step.text) : null;
+    this.#push({ t: 'stage', mission: this.act.name, route: rt.def.name, done: doneText, next, text: doneText });
     if (rt.si < rt.def.steps.length) { this.#radio(rt.step.radio); return false; }
     this.#radio(this.act.done?.[rt.key]);
     this.ai += 1;
@@ -215,14 +232,23 @@ export class MissionDirector {
 
   #deliver(rt, st) {
     const zone = this.site(st.zone);
-    let n = 0;
-    for (const name of st.items) {
-      const it = this.g.props.items[this.itemId(name)];
-      if (!it || it.locked) { n++; continue; }
-      const t = it.body.translation();
-      if (!it.carrier && Math.hypot(t.x - zone.x, t.z - zone.z) < st.radius) { this.g.props.lock(it.id); n++; this.#push({ t: 'delivered' }); }
+    const total = st.items.length;
+    const type = this.g.props.items[this.itemId(st.items[0])]?.type;
+    rt.data.got ??= 0;
+    // Any can of the right kind counts, not just the marked ones. Walking into the zone carrying it
+    // delivers it (no need to drop it), and so does one dropped or thrown close by.
+    for (const it of this.g.props.items) {
+      if (rt.data.got >= total) break;
+      if (!it || it.type !== type || it.locked) continue;
+      const carrier = it.carrier ? this.g.players.get(it.carrier) : null;
+      const t = carrier || it.body.translation();
+      if (Math.hypot(t.x - zone.x, t.z - zone.z) < st.radius + (carrier ? 1 : 1.5)) {
+        this.g.props.lock(it.id);
+        rt.data.got += 1;
+        this.#push({ t: 'delivered', n: rt.data.got, of: total, what: st.what || 'Fuel can' });
+      }
     }
-    rt.progress = n / st.items.length;
+    rt.progress = rt.data.got / total;
   }
 
   #heavy(rt, st) {
@@ -383,13 +409,20 @@ export class MissionDirector {
     let zone = null;
     for (const rt of this.routes) {
       const st = rt.step;
-      r.push([rt.def.name, this.#fill(st.text), Math.round(rt.progress * 100) / 100, rt.si + 1, rt.def.steps.length]);
+      const count = st.type === 'deliver' ? ` (${rt.data.got || 0} of ${st.items.length} done)` : '';
+      r.push([rt.def.name, this.#fill(st.text) + count, Math.round(rt.progress * 100) / 100, rt.si + 1, rt.def.steps.length, this.#how(st)]);
       this.#markers(rt, st, rt.def.name, tg);
       if (st.type === 'defend' && !zone) zone = { ...this.site(st.zone), r: st.radius };
     }
     const best = Math.max(0, ...this.routes.map((x) => x.progress));
     const hint = this.routes.map((x) => x.step.hint).filter(Boolean).map((h) => this.#fill(h)).join(' · ');
     return { m: this.act.name, mi: this.ai + 1, mn: ACTS.length, text: this.act.goal, r, p: Math.round(best * 100) / 100, warn: this.warn, hint, tg, zone, cl };
+  }
+
+  /** A short 'how to do it' tip for a step: its own hint if it has one, plus what the controls are. */
+  #how(st) {
+    const own = st.hint ? this.#fill(st.hint) + '. ' : '';
+    return own + (HOW[st.type] || 'Follow the yellow markers on screen and on the map (N).');
   }
 
   #markers(rt, st, tag, tg) {
