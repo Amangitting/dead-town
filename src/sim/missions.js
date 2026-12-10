@@ -448,11 +448,13 @@ export class MissionDirector {
     } else if (st.type === 'search') {
       this.roll.search[st.clue].spots.slice(0, st.count).forEach((s, i) => { if (!rt.data.done?.[i]) at(s, st.mark || 'SEARCH', 2, 'hold', 'search here'); });
     } else if (st.type === 'deliver') {
-      for (const name of st.items) {
-        const it = this.g.props.items[this.itemId(name)];
-        if (!it || it.locked) continue;
+      // Every can of the right kind still lying around (any of them counts), not just the listed ones.
+      const type = this.g.props.items[this.itemId(st.items[0])]?.type;
+      const label = (st.what || 'Fuel can').toUpperCase();
+      for (const it of this.g.props.items) {
+        if (!it || it.type !== type || it.locked) continue;
         const t = it.body.translation();
-        at({ x: t.x, z: t.z, fy: Math.max(0, t.y - 0.3) }, it.carrier ? 'CARRIED' : 'FUEL', it.carrier ? 1 : 0);
+        at({ x: t.x, z: t.z, fy: Math.max(0, t.y - 0.3) }, it.carrier ? 'CARRIED' : label, it.carrier ? 1 : 0, 'item');
       }
       at(this.site(st.zone), 'DROP HERE');
     } else if (st.type === 'heavy') {

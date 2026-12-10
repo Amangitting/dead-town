@@ -51,7 +51,7 @@ export class ObjectiveView {
         + `<div class="st${ms.warn ? ' warn' : ''}">${esc(line)}</div>`
         + (best ? `<div class="pb"><i style="width:${Math.round(pct * 100)}%"></i></div>` : '');
     }
-    this.#markers([...extra, ...this.#pick(ms.tg || [], me)], project, me);
+    this.#markers([...extra, ...this.#pick(ms.tg || [], me, best?.[0])], project, me);
   }
 
   #suggest(routes, targets, me) {
@@ -62,14 +62,20 @@ export class ObjectiveView {
   }
 
   /** Markers on screen: the tracked way's, or the closest few still to do (all of them are on the map). */
-  #pick(targets, me) {
+  #pick(targets, me, shown) {
     if (this.track) {
       const mine = targets.filter((t) => String(t[2]).startsWith(`${this.track}:`));
       if (mine.length) return mine;
     }
-    const todo = targets.filter((t) => t[3] !== 1);
     const far = (t) => Math.hypot(t[0] - me.x, t[1] - me.z);
-    return todo.sort((a, b) => far(a) - far(b)).slice(0, MAX_MARKS);
+    const todo = targets.filter((t) => t[3] !== 1).sort((a, b) => far(a) - far(b));
+    // The way the mission line is telling you to do: all its markers (up to 4), then the closest others.
+    const way = (t) => String(t[2]).split(':')[0];
+    const mine = shown ? todo.filter((t) => way(t) === shown).slice(0, 3) : [];
+    // ...plus the closest marker of every other way, so each way always has something to walk to.
+    const others = [];
+    for (const t of todo) if (way(t) !== shown && !others.some((o) => way(o) === way(t))) others.push(t);
+    return [...mine, ...others];
   }
 
   #markers(targets, project, me) {
