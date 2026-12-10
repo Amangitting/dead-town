@@ -189,8 +189,19 @@ export class Bot {
       this.wayGoal = { x: goal.x, z: goal.z };
       this.way = nav.next(this.p.x, feetOf(this.p.y), this.p.z, goal.x, goal.fy ?? (goal.y != null ? feetOf(goal.y) : 0), goal.z) || goal;
     }
-    if (Math.hypot(this.way.x - this.p.x, this.way.z - this.p.z) < 1.2) this.navT = 0;
+    if (Math.hypot(this.way.x - this.p.x, this.way.z - this.p.z) < 1.2) this.#advance(goal, nav);
     return this.way;
+  }
+
+  /**
+   * Reached a waypoint: carry on along the path from that node. (Re-planning from the nearest
+   * node instead could restart the same path and walk the bot back and forth between two nodes.)
+   */
+  #advance(goal, nav) {
+    const i = nav.nodes.indexOf(this.way);
+    const end = i >= 0 ? nav.nearestVisible(goal.x, goal.fy ?? (goal.y != null ? feetOf(goal.y) : 0), goal.z) : -1;
+    const h = end >= 0 ? nav.hop(i, end) : -1;
+    if (h >= 0 && h !== i) { this.way = nav.nodes[h]; this.navT = 3; } else this.navT = 0;
   }
 
   #move(dx, dz, dt) {
