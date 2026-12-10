@@ -36,6 +36,10 @@ export const CFG = {
   BOOST: { drain: 0.55, healLow: 0.4, healMid: 0.8, healHigh: 1.3, fastAt: 60, fast: 1.06 },
 
   BARREL: { radius: 6.5, damage: 240, impulse: 16, playerDamage: 25 },
+  // Grenades / molotovs: throw speed (m/s), extra upward angle, fuse (s), fire zone, bounce feel.
+  THROW: { speed: 17, lift: 0.22, gravity: 15, radius: 0.06, bounce: 0.35, friction: 0.7, fuse: 3,
+    grenade: { radius: 7, damage: 260, impulse: 16, playerDamage: 45 },
+    fireRadius: 3, fireTime: 8, fireDps: 38, firePlayerDps: 12 },
 
   CORPSE: { max: 14, life: 25 },
 

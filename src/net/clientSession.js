@@ -75,6 +75,7 @@ export class ClientSession extends Emitter {
         this.props.apply(msg.s.pr, this.localId);
         this.doors.apply(msg.s.g?.dr);
         if (msg.s.lt) this.loot.apply(msg.s.lt);
+        this.thrown = msg.s.th || [];
         if (msg.ev?.length) this.events.push(...msg.ev);
         break;
       default: break;
@@ -114,7 +115,7 @@ export class ClientSession extends Emitter {
     return e;
   }
 
-  view() { return this.buffer.sample(); }
+  view() { return { ...this.buffer.sample(), thrown: this.thrown || [] }; }
 
   /** Move the kinematic mirrors to where this player currently sees everything. */
   syncMirrors(view, dt) {

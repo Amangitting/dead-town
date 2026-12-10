@@ -153,6 +153,7 @@ export class HostSession extends Emitter {
       players: [...g.players.values()].map((p) => ({ ...playerView(p), act: g.survival.actPct(p.id) })),
       zombies: [...g.zombies.list.values()].map(zombieView),
       game: g.gameInfo(),
+      thrown: g.throwables.snapshot(),
     };
   }
 

@@ -14,6 +14,7 @@ import { MissionDirector } from './missions.js';
 import { DoorSet } from './doors.js';
 import { SurvivalSystem } from './survival.js';
 import { CAPSULE_CENTER } from './localPlayer.js';
+import { Throwables } from './throwables.js';
 
 const P = CFG.PLAYER;
 export const STATES = ['alive', 'down', 'dead'];
@@ -33,6 +34,10 @@ export class HostGame {
     this.remoteBodies = new RemoteBodies(phys, 'player', GROUPS.player, false);
     this.missions = new MissionDirector(this);
     this.survival = new SurvivalSystem(this, level.loot || []);
+    this.throwables = new Throwables(phys, {
+      explodeAt: (x, y, z, by) => this.explodeAt(x, y, z, by, CFG.THROW.grenade),
+      burn: (x, y, z, r, dt, by) => this.#burn(x, y, z, r, dt, by),
+    });
     this.players = new Map();
     this.bots = new Map();
     this.events = [];
@@ -189,6 +194,7 @@ export class HostGame {
 
   start() {
     if (this.phase !== 'lobby') { this.props.reset(); this.doors.reset(); this.pendingBooms = []; this.events.push({ t: 'reset' }); }
+    this.throwables.reset();
     // Fresh loot every match (clients re-roll from the same seed).
     this.lootSeed = Math.floor(Math.random() * 1e9);
     this.survival.reset(this.lootSeed);
@@ -250,6 +256,7 @@ export class HostGame {
     this.survival.update(dt);
     this.#downedAndRevive(dt);
     this.#booms(dt);
+    for (const ev of this.throwables.update(dt)) this.events.push(ev);
 
     const anyAlive = [...this.players.values()].some((p) => p.state === 'alive');
     if (!anyAlive && this.players.size > 0) {
@@ -357,12 +364,28 @@ export class HostGame {
     this.#damageZombie(zid, dmg, z.x - p.x, z.z - p.z, p, 6, 'melee');
   }
 
+  /** A thrown grenade (or anything) goes off at a point. */
+  throwItem(pid, kind, from, vel) {
+    const p = this.players.get(pid);
+    if (!p || p.state !== 'alive' || Math.hypot(from.x - p.x, from.z - p.z) > 2) return false;
+    const s = Math.hypot(vel.x, vel.y, vel.z);
+    const k = s > CFG.THROW.speed * 1.05 ? (CFG.THROW.speed / s) : 1;       // no super-throws
+    this.throwables.launch(kind, pid, from, { x: vel.x * k, y: vel.y * k, z: vel.z * k });
+    this.events.push({ t: 'thrown', pid, kind });
+    return true;
+  }
+
   explode(propId, byPid) {
     const it = this.props.items[propId];
     if (!it?.alive) return;
     const t = it.body.translation();
-    const B = CFG.BARREL;
     this.props.remove(propId);
+    this.explodeAt(t.x, t.y, t.z, byPid, CFG.BARREL, propId);
+  }
+
+  /** Blast at a point: zombies, props (chain reactions) and players nearby. B: radius / damage / impulse. */
+  explodeAt(x, y, z, byPid, B = CFG.BARREL, propId = null) {
+    const t = { x, y, z };
     for (const zb of this.zombies.near(t.x, t.z, B.radius)) {
       const d = Math.hypot(zb.x - t.x, zb.z - t.z);
       this.#damageZombie(zb.id, B.damage * (1 - d / B.radius) + 20, zb.x - t.x, zb.z - t.z, this.players.get(byPid), 14, 'boom');
@@ -379,7 +402,20 @@ export class HostGame {
       const d = Math.hypot(p.x - t.x, p.z - t.z);
       if (d < B.radius) this.#hurt(p.id, B.playerDamage * (1 - d / B.radius) * (p.st === 2 ? 0.5 : 1), p.x - t.x, p.z - t.z, 14);
     }
-    this.events.push({ t: 'boom', x: r2(t.x), y: r2(t.y), z: r2(t.z), prop: propId });
+    this.events.push({ t: 'boom', x: r2(t.x), y: r2(t.y), z: r2(t.z), prop: propId, r: B.radius });
+  }
+
+  /** Molotov fire: burns zombies hard, players a little (standing in it hurts). */
+  #burn(x, y, z, r, dt, byPid) {
+    const F = CFG.THROW;
+    for (const zb of this.zombies.near(x, z, r)) {
+      if (Math.abs(zb.y - y) > 2.2) continue;
+      this.#damageZombie(zb.id, F.fireDps * dt, 0, 0, this.players.get(byPid), 0, 'fire');
+    }
+    for (const p of this.players.values()) {
+      if (p.state !== 'alive' || Math.hypot(p.x - x, p.z - z) > r || Math.abs(p.y - y) > 2.2) continue;
+      this.#hurt(p.id, F.firePlayerDps * dt, 0, 0, 0);
+    }
   }
 
   #booms(dt) {
@@ -407,6 +443,7 @@ export class HostGame {
       z: this.zombies.snapshot(),
       pr: this.props.snapshot(fullProps),
       lt: this.survival.lootSnapshot(fullProps),
+      th: this.throwables.snapshot(),
     };
   }
 }

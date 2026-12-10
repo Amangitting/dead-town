@@ -17,6 +17,9 @@ import { MissionView } from '../render/missionView.js';
 import { BuildingView } from '../render/buildingView.js';
 import { LootView } from '../render/lootView.js';
 import { addShopSigns } from '../render/shopSigns.js';
+import { ThrowView } from '../render/throwView.js';
+import { ThrowAimView } from '../render/throwAimView.js';
+import { ThrowController } from './throwController.js';
 import { locate } from '../sim/buildings.js';
 import { ObjectiveView } from '../ui/objectiveView.js';
 import { EventPresenter } from './eventPresenter.js';
@@ -44,8 +47,9 @@ export class GameController {
     this.ragdolls = new RagdollSet(phys);
     this.carry = new CarryController(session, this.localId);
     this.items = new InventoryController(session);
+    this.throws = new ThrowController(session, this.items);
     this.bag = new InventoryView({
-      onUse: (type) => { this.items.use(type); this.#toggleBag(false); },
+      onUse: (type) => { if (ITEMS[type]?.kind === 'throw') this.throws.hold(type); else this.items.use(type); this.#toggleBag(false); },
       onDrop: (type, n) => this.items.drop(type, n),
       onClose: () => this.#toggleBag(false),
     });
@@ -55,6 +59,8 @@ export class GameController {
     this.street = buildLevelView(renderer.scene, level);
     this.views = new EntityViews(renderer.scene, renderer.camera);
     this.effects = new Effects(renderer.scene);
+    this.throwView = new ThrowView(renderer.scene);
+    this.aimView = new ThrowAimView(renderer.scene);
     this.missionView = new MissionView(renderer.scene, level.sites);
     this.buildingView = new BuildingView(renderer.scene, level.interiors, level.notes);
     addShopSigns(renderer.scene, level.interiors);
@@ -80,6 +86,9 @@ export class GameController {
     this.hud.show(true);
     this.hud.message('Stick together!', 2.5);
   }
+
+  /** What's in my hands (pose.w): 0 gun on back, 1 rifle, 2 pistol, 3 grenade / molotov. */
+  #hands() { return this.throws.held ? 3 : this.loadout.inHand; }
 
   /** Compile every shader and upload every texture now, so walking into a building for the first
    *  time doesn't freeze the game for a moment. */
@@ -146,13 +155,18 @@ export class GameController {
 
     if (inp.mute) this.voice?.toggleMute();
     this.voice?.setPtt(inp.ptt);
+    if (inp.weapon1 || inp.weapon2 || inp.swap || inp.holster) this.throws.put();   // back to the gun
     if (inp.weapon1) this.loadout.switchTo('rifle');
     if (inp.weapon2) this.loadout.switchTo('pistol');
     if (inp.swap) this.loadout.switchTo(this.loadout.currentKey === 'rifle' ? 'pistol' : 'rifle');
+    if (inp.throwable && !this.throws.cycle()) this.hud.message('No grenades or molotovs. Try the police station or the garage.', 2.5);
     if (inp.reload) this.loadout.reload();
     if (inp.holster) { this.loadout.toggleHolster(); this.hud.message(this.loadout.holstered ? 'Gun on your back: you run faster' : 'Gun out', 1.2); }
-    pl.hands = this.loadout.inHand;
+    this.throws.update(dt);
+    pl.hands = this.#hands();
     this.touch?.setSlung?.(this.loadout.holstered);
+    const tIcon = ITEMS[this.throws.held || this.throws.available()[0]]?.icon || null;
+    this.touch?.setThrowable?.(tIcon, !!this.throws.held);
 
     if (live && pl.state === 'alive' && !ended) {
       if (inp.crouch && !pl.toggleStance('crouch')) this.hud.message('No room to stand up here', 1);
@@ -181,10 +195,11 @@ export class GameController {
     if (!inp.fireHeld) this.fireLock = false;          // a throw doesn't turn into a shot
     if (live && pl.state === 'alive') {
       if (held && inp.firePressed) { this.#grabOrThrow(); this.fireLock = true; }
+      else if (!held && this.throws.held) { if (inp.firePressed && this.throws.throw(pl.pos, pl.eyeY, pl.yaw, pl.pitch)) this.sfx?.throwIt(); }
       else if (!held && !this.fireLock && this.loadout.tryFire(inp.fireHeld, inp.firePressed)) this.#shoot();
     }
 
-    this.session.sendPose(pl.pose(live && inp.use, { w: this.loadout.inHand, rl: Math.round(this.loadout.reloadPct * 100) / 100 }));
+    this.session.sendPose(pl.pose(live && inp.use, { w: this.#hands(), rl: Math.round(this.loadout.reloadPct * 100) / 100 }));
     this.session.tick(dt);
     this.view = this.session.view();
     this.session.syncMirrors(this.view, dt);
@@ -291,7 +306,7 @@ export class GameController {
     const feetD = d.y - (p.pos.y - p.feetY), eyeD = d.y + (p.eyeY - p.pos.y);
     this.drawn = { x: d.x, z: d.z, feet: feetD };
     const players = this.view.players.map((v) => (v.id === this.localId
-      ? { ...v, x: d.x, y: d.y, z: d.z, feet: feetD, yaw: p.yaw, pitch: p.pitch, spd: p.speed, st: ['stand', 'crouch', 'prone'].indexOf(p.stance), em: p.emoteT > 0 ? 1 : 0, w: this.loadout.inHand, rl: this.loadout.reloadPct }
+      ? { ...v, x: d.x, y: d.y, z: d.z, feet: feetD, yaw: p.yaw, pitch: p.pitch, spd: p.speed, st: ['stand', 'crouch', 'prone'].indexOf(p.stance), em: p.emoteT > 0 ? 1 : 0, w: this.#hands(), rl: this.loadout.reloadPct }
       : v));
     for (let i = 0; i < players.length; i++) {
       const o = players[i];
@@ -311,6 +326,9 @@ export class GameController {
     this.views.updateRagdolls(this.ragdolls.list);
     this.views.updateProps(this.session.props, this.#heldPose(), dt, (x, y, z) => this.buildingView.shown(x, y, z));
     this.effects.update(dt);
+    this.throwView.update(this.view.thrown, dt);
+    const aiming = this.mode === 'game' && p.state === 'alive' ? this.throws.arc(this.phys, p.pos, p.eyeY, p.yaw, p.pitch) : null;
+    this.aimView.update(aiming, this.throws.radius);
     this.where = this.mode === 'game' && p.state !== 'dead' ? locate(this.level.interiors, p.pos.x, p.feetY, p.pos.z) : null;
     this.buildingView.update(this.session.doors, this.where, d);
     // Upstairs indoors you can't see outside (windows are painted on): skip drawing the street.

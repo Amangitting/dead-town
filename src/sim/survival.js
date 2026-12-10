@@ -77,6 +77,7 @@ export class SurvivalSystem {
       case 'drop': this.#drop(p, inv, msg.type, msg.n); break;
       case 'tool': this.#tool(p, inv, msg.kind, msg.id); break;
       case 'melee': this.#melee(p, inv); break;
+      case 'throw': this.#throw(p, inv, msg); break;
       case 'cancel': this.acts.delete(pid); break;
       default: break;
     }
@@ -216,6 +217,18 @@ export class SurvivalSystem {
   }
 
   /** walk: you may keep walking (slowly) while it runs, like bandaging or drinking in PUBG. */
+  /** Throw a grenade / molotov from the backpack: msg { type, o: [x, y, z], v: [vx, vy, vz] }. */
+  #throw(p, inv, msg) {
+    const def = ITEMS[msg.type];
+    if (def?.kind !== 'throw' || !inv.has(msg.type) || !Array.isArray(msg.o) || !Array.isArray(msg.v)) return;
+    const n = (a) => a.length === 3 && a.every((x) => Number.isFinite(x));
+    if (!n(msg.o) || !n(msg.v)) return;
+    const [ox, oy, oz] = msg.o, [vx, vy, vz] = msg.v;
+    if (!this.game.throwItem(p.id, msg.type, { x: ox, y: oy, z: oz }, { x: vx, y: vy, z: vz })) return;
+    inv.remove(msg.type);
+    this.#dirty(p.id);
+  }
+
   #start(p, kind, total, label, done, walk = false) {
     this.acts.set(p.id, { kind, t: 0, total, x: p.x, z: p.z, label, done, walk });
     this.game.events.push({ t: 'actstart', pid: p.id, kind, label, time: total });

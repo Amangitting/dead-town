@@ -15,6 +15,7 @@ const BUTTONS = [
   ['reload', '⟳', 'press', 'b-reload'],
   ['swap', '⇄', 'press', 'b-swap'],
   ['holster', '🎽', 'press', 'b-holster'],
+  ['throwable', '💣', 'press', 'b-throw'],
   ['interact', '✋', 'press', 'b-grab'],
   ['use', 'E', 'hold', 'b-use'],
   ['emote', '💃', 'press', 'b-emote'],
@@ -71,6 +72,16 @@ export class TouchControls {
     this.buttons['b-use'].textContent = use || 'E';
     this.buttons['b-grab'].textContent = interact || '✋';
     this.buttons['b-mic'].textContent = mic || '🎙';
+  }
+
+  /** Throw button: shows what's in hand (or what you could take out), hidden with none. */
+  setThrowable(icon, held) {
+    const b = this.buttons['b-throw'];
+    if (!b) return;
+    if (this.editing) { b.hidden = false; return; }   // always placeable in the layout editor
+    b.hidden = !icon;
+    if (icon && b.textContent !== icon) b.textContent = icon;
+    if (b.classList.contains('held') !== held) b.classList.toggle('held', held);
   }
 
   /** Highlight the holster button while the gun is on your back. */

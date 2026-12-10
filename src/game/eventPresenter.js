@@ -106,10 +106,12 @@ export class EventPresenter {
       case 'shot':
         if (!mine) { g.views.shotBy(ev.pid); g.effects.tracer(ev.o, ev.p); g.effects.muzzle(ev.o); g.sfx?.shot([ev.o[0], ev.o[2]], ev.w); }
         break;
+      case 'fire': g.throwView.fire(ev.x, ev.y, ev.z, ev.r, ev.life); g.sfx?.boom([ev.x, ev.z]); break;
+      case 'thrown': if (!mine) g.sfx?.throwIt(); break;
       case 'boom':
         g.effects.explosion([ev.x, ev.y, ev.z]);
         g.sfx?.boom([ev.x, ev.z]);
-        g.ragdolls.blast(ev.x, ev.y, ev.z, CFG.BARREL.radius * 1.3, CFG.BARREL.impulse * 4);
+        g.ragdolls.blast(ev.x, ev.y, ev.z, (ev.r || CFG.BARREL.radius) * 1.3, CFG.BARREL.impulse * 4);
         break;
       case 'over': g.sfx?.fail(); g.hud.message('EVERYONE IS DOWN', 3); setTimeout(() => g.showResults(ev), 3000); break;
       default: break;
