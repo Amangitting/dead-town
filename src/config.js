@@ -30,8 +30,10 @@ export const CFG = {
 
 
   WEAPONS: {
-    rifle: { name: 'Rifle', mag: 30, reserve: 180, rpm: 600, dmg: 34, spread: 0.012, reload: 2.0, range: 140, auto: true },
-    pistol: { name: 'Pistol', mag: 12, reserve: Infinity, rpm: 320, dmg: 42, spread: 0.006, reload: 1.3, range: 90, auto: false },
+    rifle: { name: 'Rifle', mag: 30, reserve: 180, rpm: 600, dmg: 34, spread: 0.012, reload: 2.0, range: 140, auto: true, scope: true,
+      recoil: { up: 0.008, side: 0.004, climb: 0.08, back: 0.75 } },
+    pistol: { name: 'Pistol', mag: 12, reserve: Infinity, rpm: 320, dmg: 42, spread: 0.006, reload: 1.3, range: 90, auto: false,
+      recoil: { up: 0.03, side: 0.008, climb: 0, back: 0.85 } },
   },
   HEADSHOT: 2.5,
 

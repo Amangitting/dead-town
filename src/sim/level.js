@@ -176,7 +176,7 @@ export function buildLevel(seed = 1337) {
  * back lots and pavements. Uses its own random stream so mission spots don't move. y is floor height.
  */
 /** Pieces of loot per room: stores are well stocked, homes less so. */
-const ROOM_LOOT = { shop: 5, pharmacy: 5, police: 4 };
+const ROOM_LOOT = { shop: 5, pharmacy: 5, police: 4, gunstore: 4 };
 
 function placeLoot(L, rng, backLot) {
   const out = [];

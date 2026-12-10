@@ -23,6 +23,7 @@ const OPENINGS = [
   // Added later: keep these at the end so mission building ids don't move.
   { role: 'pharmacy', name: 'Pharmacy', near: [17, 18], floors: 1, sign: true },
   { role: 'police', name: 'Police station', near: [57, 17], floors: 2, sign: true },
+  { role: 'gunstore', name: 'Gun store', near: [-55, 18], floors: 1, sign: true },
 ];
 
 const FURNITURE = {
@@ -31,6 +32,7 @@ const FURNITURE = {
   shop: [['shelf', 'shelf', 'smallcrate', 'crate'], ['fridge', 'fridge', 'shelf', 'smallcrate']],
   garage: [['crate', 'tire', 'tire', 'barrel'], ['crate', 'shelf', 'redbarrel', 'tire']],
   pharmacy: [['shelf', 'shelf', 'shelf', 'table'], ['fridge', 'shelf', 'smallcrate']],
+  gunstore: [['shelf', 'shelf', 'crate', 'table'], ['crate', 'smallcrate', 'shelf', 'table']],
   police: [['table', 'chair', 'chair', 'shelf'], ['wardrobe', 'wardrobe', 'crate'], ['bed', 'table', 'chair']],
 };
 

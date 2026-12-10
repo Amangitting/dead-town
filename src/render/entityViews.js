@@ -49,7 +49,7 @@ export class EntityViews {
         this.scene.add(v.root);
         this.players.set(p.id, v);
       }
-      v.root.visible = p.state !== 'dead';
+      v.root.visible = p.state !== 'dead' && !(this.hideLocal && p.id === localId);   // hidden when looking through a scope
       v.root.position.set(p.x, p.feet ?? p.y - STANCE_CENTER[p.st || 0], p.z);
       v.root.rotation.y = p.yaw;
       const pose = { speed: p.spd, dt, pitch: p.pitch, state: p.state, stance: p.st || 0, emote: !!p.em, carry: carriers.has(p.id), carried: !!p.cb, hands: p.w ?? 1, reload: p.rl || 0 };

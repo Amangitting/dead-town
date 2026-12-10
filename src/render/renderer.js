@@ -46,7 +46,20 @@ export class Renderer {
     const w = innerWidth, h = innerHeight, k = this.q.renderScale;
     this.gl.setSize(Math.round(w * k), Math.round(h * k), false);   // canvas is stretched by CSS
     this.camera.aspect = w / h;
-    this.camera.fov = w / h < 1.4 ? 75 : 70;
+    this.baseFov = w / h < 1.4 ? 75 : 70;
+    this.#applyFov();
+  }
+
+  /** Zoom in (aiming / scopes) without losing the screen-shape field of view. */
+  setZoom(z) {
+    if (z === this.zoom) return;
+    this.zoom = z;
+    this.#applyFov();
+  }
+
+  #applyFov() {
+    const half = (this.baseFov * Math.PI) / 360;
+    this.camera.fov = (Math.atan(Math.tan(half) / (this.zoom || 1)) * 360) / Math.PI;
     this.camera.updateProjectionMatrix();
   }
 

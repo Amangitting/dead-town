@@ -25,6 +25,7 @@ const BUTTONS = [
   ['heal', '💊', 'press', 'b-heal'],
   ['melee', '🔪', 'press', 'b-melee'],
   ['tool', '🔨', 'press', 'b-tool'],
+  ['aim', '🔭', 'press', 'b-aim'],
   ['layout', '⚙', 'press', 'b-layout'],
 ];
 const STICK_R = 60;
@@ -84,6 +85,15 @@ export class TouchControls {
     b.hidden = !icon;
     if (icon && b.textContent !== icon) b.textContent = icon;
     if (b.classList.contains('held') !== held) b.classList.toggle('held', held);
+  }
+
+  /** 🔭 button: only with a scope for the gun in hand; lit while aiming. */
+  setAim(show, on) {
+    const b = this.buttons['b-aim'];
+    if (!b) return;
+    if (this.editing) { b.hidden = false; return; }
+    b.hidden = !show;
+    if (b.classList.contains('on') !== on) b.classList.toggle('on', on);
   }
 
   /** Highlight the holster button while the gun is on your back. */

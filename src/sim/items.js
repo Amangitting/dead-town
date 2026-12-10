@@ -32,6 +32,10 @@ export const ITEMS = {
   tape: { name: 'Duct tape', icon: '🧻', kind: 'material', stack: 4, color: '#9aa0a6' },
   batteries: { name: 'Batteries', icon: '🔋', kind: 'material', stack: 6, color: '#3a8a3a' },
 
+  // Rifle scopes: carried in the backpack, fitted to the rifle automatically (the best one wins).
+  scope2: { name: '2× scope', icon: '🔭', kind: 'attach', zoom: 2, stack: 1, color: '#2a2a2a', hint: 'Fits your rifle. Hold right mouse (or tap 🔭) to look through it' },
+  scope4: { name: '4× scope', icon: '🔭', kind: 'attach', zoom: 4, stack: 1, color: '#1a1a1a', hint: 'Long range sight for your rifle. Hold right mouse (or tap 🔭) to aim' },
+
   bag1: { name: 'Backpack', icon: '🎒', kind: 'bag', slots: 12, stack: 1, color: '#4a6a3a' },
   bag2: { name: 'Big backpack', icon: '🎒', kind: 'bag', slots: 16, stack: 1, color: '#3a4a6a' },
 };
@@ -54,7 +58,8 @@ export const LOOT_TABLES = {
   house: ['bandage', 'bandage', 'painkillers', 'beans', 'water', 'hammer', 'nails', 'planks', 'planks', 'screwdriver', 'flashlight', 'bag1', 'energy'],
   shop: ['energy', 'energy', 'energy', 'beans', 'water', 'water', 'bandage', 'bandage', 'bag1', 'bag1', 'bag2', 'tape', 'batteries', 'flashlight'],
   pharmacy: ['bandage', 'bandage', 'bandage', 'medkit', 'medkit', 'painkillers', 'painkillers', 'energy'],
-  police: ['ammo', 'ammo', 'ammo', 'grenade', 'grenade', 'grenade', 'molotov', 'bag2', 'bandage', 'medkit', 'flashlight'],
+  police: ['ammo', 'ammo', 'ammo', 'grenade', 'grenade', 'grenade', 'molotov', 'bag2', 'bandage', 'medkit', 'flashlight', 'scope2'],
+  gunstore: ['ammo', 'ammo', 'ammo', 'ammo', 'scope2', 'scope2', 'scope4', 'grenade', 'grenade', 'molotov', 'bag2', 'bandage'],
   apartment: ['bandage', 'medkit', 'beans', 'water', 'energy', 'bat', 'planks', 'nails', 'painkillers', 'bag2', 'tape'],
   garage: ['hammer', 'crowbar', 'wrench', 'saw', 'nails', 'planks', 'tape', 'toolbox', 'screwdriver', 'bat', 'ammo', 'molotov', 'molotov'],
   locked: ['medkit', 'medkit', 'bag2', 'painkillers', 'ammo', 'ammo', 'energy'],

@@ -6,6 +6,7 @@ const $ = (id) => document.getElementById(id);
 export class HUD {
   constructor() {
     this.root = $('hud');
+    this.scopeOn = false;
     this.onMic = null;                 // set by the game: tap the mic status to mute / unmute
     $('mic-state').addEventListener('click', () => this.onMic?.());
     this.msgT = 0;
@@ -162,5 +163,13 @@ export class HUD {
       row.append(dot, name, hp, tag);
       box.append(row);
     }
+  }
+
+  /** Scope view: dark ring and fine crosshair (the normal crosshair hides). */
+  scope(on) {
+    if (on === this.scopeOn) return;
+    this.scopeOn = on;
+    $('scope').hidden = !on;
+    this.root.classList.toggle('scoped', on);
   }
 }

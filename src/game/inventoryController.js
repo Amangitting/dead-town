@@ -82,4 +82,4 @@ export class InventoryController {
   doTool(job) { if (job?.kind) this.session.sendAct({ a: 'tool', kind: job.kind, id: job.id }); }
 }
 
-function kindRank(def) { return ['med', 'food', 'tool', 'melee', 'box', 'material', 'ammo', 'bag'].indexOf(def.kind); }
+function kindRank(def) { return ['med', 'food', 'tool', 'attach', 'melee', 'box', 'material', 'ammo', 'bag'].indexOf(def.kind); }

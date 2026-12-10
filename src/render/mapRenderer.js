@@ -7,7 +7,7 @@ import { CFG } from '../config.js';
 
 const PX = 4;                       // pixels per metre in the baked town layer
 const ROLE = {
-  shop: { fill: '#b8742f', icon: '🛒' }, pharmacy: { fill: '#2f8f55', icon: '✚' }, police: { fill: '#2f5a9a', icon: '★' },
+  shop: { fill: '#b8742f', icon: '🛒' }, pharmacy: { fill: '#2f8f55', icon: '✚' }, police: { fill: '#2f5a9a', icon: '★' }, gunstore: { fill: '#8a3a2a', icon: '🎯' },
   house: { fill: '#8a7a68', icon: '⌂' }, apartment: { fill: '#7a6f8a', icon: '▦' }, garage: { fill: '#7a6a3a', icon: '🔧' },
 };
 

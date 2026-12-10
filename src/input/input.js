@@ -21,6 +21,8 @@ export class Input {
     this.sens = 0.0022;
     this.enabled = false;
     this.mouseDown = false;
+    this.aimDown = false;           // right mouse held (aim down sights)
+    this.sensMul = 1;               // set by aiming: less turn per pixel when zoomed in
 
     addEventListener('keydown', (e) => {
       if (!this.enabled || e.target?.tagName === 'INPUT') return;
@@ -29,13 +31,15 @@ export class Input {
       if (['Space', 'Tab'].includes(e.code)) e.preventDefault();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => { this.keys.clear(); this.mouseDown = false; this.held.clear(); });
+    addEventListener('blur', () => { this.keys.clear(); this.mouseDown = false; this.aimDown = false; this.held.clear(); });
+    addEventListener('contextmenu', (e) => { if (this.locked || e.target === this.canvas) e.preventDefault(); });
     addEventListener('mousedown', (e) => {
+      if (this.locked && e.button === 2) { this.aimDown = true; return; }
       if (!this.locked || e.button !== 0) return;
       this.mouseDown = true;
       this.pressed.add('fire');
     });
-    addEventListener('mouseup', (e) => { if (e.button === 0) this.mouseDown = false; });
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.mouseDown = false; if (e.button === 2) this.aimDown = false; });
     addEventListener('mousemove', (e) => { if (this.locked) this.look(e.movementX, e.movementY); });
   }
 
@@ -44,8 +48,8 @@ export class Input {
   get active() { return this.enabled && (this.touch || this.locked); }
 
   look(dx, dy, sens = this.sens) {
-    this.yaw -= dx * sens;
-    this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch - dy * sens));
+    this.yaw -= dx * sens * this.sensMul;
+    this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch - dy * sens * this.sensMul));
   }
 
   press(action) { this.pressed.add(action); }
@@ -66,12 +70,13 @@ export class Input {
       jump: live && p.has('jump'),
       fireHeld: live && (this.mouseDown || h.has('fire')),
       firePressed: live && p.has('fire'),
+      aimHeld: live && this.aimDown,
       use: live && (k.has('KeyE') || h.has('use')),
       ptt: k.has('KeyV') || h.has('ptt'),
       yaw: this.yaw,
       pitch: this.pitch,
     };
-    for (const a of ['reload', 'holster', 'throwable', 'map', 'journal', 'weapon1', 'weapon2', 'swap', 'crouch', 'prone', 'interact', 'emote', 'mute', 'restart', 'bag', 'heal', 'melee', 'tool']) s[a] = p.has(a);
+    for (const a of ['reload', 'holster', 'throwable', 'map', 'journal', 'aim', 'weapon1', 'weapon2', 'swap', 'crouch', 'prone', 'interact', 'emote', 'mute', 'restart', 'bag', 'heal', 'melee', 'tool']) s[a] = p.has(a);
     p.clear();
     return s;
   }

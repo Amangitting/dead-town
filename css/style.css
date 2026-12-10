@@ -298,3 +298,15 @@ html.touch #squad-go { min-width: 150px; padding: 10px 18px; font-size: 18px; }
 /* Mic muted: red so it is obvious nobody hears you. */
 .b-mic.off, #squad-mic.off { background: rgba(200,40,40,.55) !important; }
 #mic-state.off { color: #ff8a6a; }
+
+/* Scope view: a round sight with a fine crosshair; the rest of the screen is dark. */
+#scope { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, transparent 0, transparent 34vmin, rgba(0,0,0,.92) 34.4vmin); }
+#scope[hidden] { display: none; }
+#scope i { position: absolute; background: rgba(0,0,0,.85); }
+#scope .h { left: calc(50% - 34vmin); right: calc(50% - 34vmin); top: 50%; height: 1.5px; }
+#scope .v { top: calc(50% - 34vmin); bottom: calc(50% - 34vmin); left: 50%; width: 1.5px; }
+#hud.scoped #crosshair { opacity: 0; }
+.b-aim { right: 40px; bottom: 214px; width: 50px; height: 50px; font-size: 22px; }
+.b-aim[hidden] { display: none; }
+.b-aim.on { background: rgba(94,227,107,.55); }
+#hud.scoped #markers { opacity: .3; }

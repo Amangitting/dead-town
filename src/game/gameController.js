@@ -23,6 +23,7 @@ import { ThrowController } from './throwController.js';
 import { locate } from '../sim/buildings.js';
 import { ObjectiveView } from '../ui/objectiveView.js';
 import { JournalView } from '../ui/journalView.js';
+import { AimController } from './aimController.js';
 import { EventPresenter } from './eventPresenter.js';
 import { CarryController } from './carryController.js';
 import { InventoryController } from './inventoryController.js';
@@ -46,6 +47,7 @@ export class GameController {
     this.t = 0;
     this.player = new LocalPlayer(phys, level.playerSpawns[0]);
     this.loadout = new Loadout();
+    this.sights = new AimController(input);
     this.ragdolls = new RagdollSet(phys);
     this.carry = new CarryController(session, this.localId);
     this.items = new InventoryController(session);
@@ -128,6 +130,9 @@ export class GameController {
     this.map.show(false);
     this.journal.show(false);
     this.objectives.clear();
+    this.sights.drop();
+    this.renderer.setZoom(1);
+    this.hud.scope(false);
     this.hud.show(false);
     this.input.stick.x = this.input.stick.y = 0;
     if (!this.input.touch) document.exitPointerLock?.();
@@ -172,6 +177,12 @@ export class GameController {
     if (inp.reload) this.loadout.reload();
     if (inp.holster) { this.loadout.toggleHolster(); this.hud.message(this.loadout.holstered ? 'Gun on your back: you run faster' : 'Gun out', 1.2); }
     this.throws.update(dt);
+    // Aim down sights: right mouse held / 🔭 toggle; not while sprinting, reloading, in menus or holding things.
+    if (inp.aim) this.sights.toggle();
+    const menus = this.map.open || this.journal.open || this.bag.open;
+    const canAim = live && pl.state === 'alive' && !held && !this.throws.held && !this.loadout.holstered
+      && this.loadout.reloading <= 0 && !inp.sprint && !menus;
+    this.sights.update(dt, { can: canAim, wants: inp.aimHeld, scope: this.#scope(), weapon: this.loadout.current.def });
     pl.hands = this.#hands();
     this.touch?.setSlung?.(this.loadout.holstered);
     const tIcon = ITEMS[this.throws.held || this.throws.available()[0]]?.icon || null;
@@ -239,7 +250,7 @@ export class GameController {
     const g = this.loadout.current.def;
     const d = this.aim.dir.clone();
     if (this.input.touch) this.#assist(d);
-    const spread = g.spread * this.player.spreadMul * (this.player.speed > 3 ? 1.6 : 1);
+    const spread = g.spread * this.player.spreadMul * this.sights.spreadMul * (this.player.speed > 3 ? 1.6 : 1);
     d.x += (Math.random() - 0.5) * spread * 2;
     d.y += (Math.random() - 0.5) * spread * 2;
     d.z += (Math.random() - 0.5) * spread * 2;
@@ -265,6 +276,7 @@ export class GameController {
     } else if (hit) {
       this.effects.sparks([end.x, end.y, end.z], 4);
     }
+    this.sights.kick(g, this.player.spreadMul, this.input.touch);
     this.session.sendShot({ o: muzzle.map(r2), p: [r2(end.x), r2(end.y), r2(end.z)], w: this.loadout.currentKey, hit: hitTag });
   }
 
@@ -362,6 +374,7 @@ export class GameController {
       r.followShadows(mate?.x ?? 0, mate?.z ?? 0);
     } else {
       const eye = { x: d.x, y: eyeD, z: d.z };
+      this.#showSights();
       const aim = this.rig.update(eye, p.yaw, p.pitch, dt, this.effects.shake, p.state === 'down');
       this.aim.origin.copy(aim.origin);
       this.aim.dir.copy(aim.dir);
@@ -429,6 +442,19 @@ export class GameController {
     this.touch?.setVisible(!on);
     this.input.stick.x = this.input.stick.y = 0;
     if (!this.input.touch) { if (on) document.exitPointerLock?.(); else this.input.lock(); }
+  }
+
+  /** Best scope in the backpack (only fits the rifle). */
+  #scope() { return AimController.bestScope((k) => this.items.has(k)); }
+
+  /** Camera, zoom, scope overlay, my own body (hidden at the eye) and the 🔭 button. */
+  #showSights() {
+    const s = this.sights;
+    this.rig.setAim(s.scoped ? 2 : s.ads ? 1 : 0);
+    this.renderer.setZoom(s.zoom);
+    this.hud.scope(s.scoped);
+    this.views.hideLocal = s.scoped;
+    this.touch?.setAim(!!this.#scope() && this.loadout.current.def.scope && !this.loadout.holstered, s.ads);
   }
 
   /** What the map shows right now: me, teammates and the current objectives. */

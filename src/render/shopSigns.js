@@ -8,6 +8,7 @@ const STYLE = {
   shop: { bg: '#d9822b', fg: '#fff', icon: '🛒' },
   pharmacy: { bg: '#1f9d55', fg: '#fff', icon: '✚' },
   police: { bg: '#1d4f9c', fg: '#fff', icon: '★' },
+  gunstore: { bg: '#2b2b2b', fg: '#ffcf4a', icon: '🎯' },
 };
 const W = 3.2, H = 0.7;
 
