@@ -6,6 +6,7 @@ import { crateTexture } from './textures.js';
 import { PARTS } from '../sim/ragdoll.js';
 import { CAPSULE_CENTER, STANCES, STANCE_IDS } from '../sim/localPlayer.js';
 import { PROP_TYPES } from '../sim/propTypes.js';
+import { createCreature } from './creatureModel.js';
 import { AnimatedCharacter } from './animatedCharacter.js';
 import { Assets } from './assets.js';
 
@@ -71,7 +72,8 @@ export class EntityViews {
       let v = this.zombies.get(z.id);
       const scale = CFG.ZOMBIE_TYPES[z.type]?.scale ?? 1;
       if (!v) {
-        v = AnimatedCharacter.create(ZOMBIE_MODEL[z.type] || 'zombie', { height: 1.75 * scale, tint: ZOMBIE_TINTS[z.id % ZOMBIE_TINTS.length], tintAmount: 0.25 });
+        const body = CFG.ZOMBIE_TYPES[z.type]?.body;
+        v = body ? createCreature(body) : AnimatedCharacter.create(ZOMBIE_MODEL[z.type] || 'zombie', { height: 1.75 * scale, tint: ZOMBIE_TINTS[z.id % ZOMBIE_TINTS.length], tintAmount: 0.25 });
         if (!v) { v = buildHumanoid({ kind: 'zombie', seed: z.id }); v.root.scale.setScalar(scale); }
         this.scene.add(v.root);
         this.zombies.set(z.id, v);

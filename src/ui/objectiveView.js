@@ -38,18 +38,17 @@ export class ObjectiveView {
     // Not following a way yet: show the one you've done most of, or else the closest one, as a
     // plain instruction, so there is always something clear to do.
     const best = tracked || this.#suggest(routes, ms.tg || [], me);
-    const other = !tracked && routes.length > 1 ? ` · or tap for ${routes.length - 1} other way${routes.length > 2 ? 's' : ''}` : '';
+    const other = !tracked && routes.length > 1 ? ' · tap for help and other ways' : ' · tap for help';
     const line = ms.warn ? `⚠ ${ms.warn}`
       : this.newClue > 0 ? '📜 New clue found. Tap to read'
       : best ? `▶ ${best[1]}${other}` : ms.text;
     const pct = best ? best[2] : 0;
-    const key = `${ms.m}|${line}|${best?.[5] || ''}|${Math.round(pct * 20)}`;
+    const key = `${ms.m}|${line}|${Math.round(pct * 20)}`;
     if (key !== this.key) {
       this.key = key;
       const head = ms.mi ? `ACT ${ms.mi}/${ms.mn || 3} · ${ms.m}` : ms.m;
       this.box.innerHTML = `<div class="mt">${esc(head)} <span class="more">▾</span></div>`
         + `<div class="st${ms.warn ? ' warn' : ''}">${esc(line)}</div>`
-        + (best?.[5] && !ms.warn ? `<div class="how">💡 ${esc(best[5])}</div>` : '')
         + (best ? `<div class="pb"><i style="width:${Math.round(pct * 100)}%"></i></div>` : '');
     }
     this.#markers([...extra, ...this.#pick(ms.tg || [], me)], project, me);

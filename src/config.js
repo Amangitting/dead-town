@@ -26,6 +26,11 @@ export const CFG = {
     walker: { hp: 100, speed: 2.5, dmg: 12, scale: 1.0 },
     runner: { hp: 70, speed: 5.2, dmg: 9, scale: 0.95 },
     brute: { hp: 420, speed: 2.0, dmg: 30, scale: 1.35 },
+    // Animals (append only: the index is sent over the network). body: which model draws it.
+    // cd: time between bites; lunge: speed boost when close; zig: weaves side to side.
+    dog: { hp: 55, speed: 6.2, dmg: 8, scale: 0.55, body: 'dog', cd: 0.8 },
+    spider: { hp: 70, speed: 3.2, dmg: 11, scale: 0.5, body: 'spider', lunge: 2.2 },
+    cat: { hp: 28, speed: 5.6, dmg: 5, scale: 0.4, body: 'cat', cd: 0.6, zig: true },
   },
 
 
@@ -52,7 +57,7 @@ export const CFG = {
 
   ROOM_PREFIX: 'deadtown-v1-',
   // Bump when the town, loot or network format changes: players on an older copy are told to refresh.
-  BUILD: 6,
+  BUILD: 7,
   // Relay for phones on mobile data / strict routers (see net/iceServers.js). Empty = STUN only.
   TURN_CREDENTIALS_URL: '',
   // Metered relay (free trial, 500 MB/month, no card: it stops when the quota is used, never bills).

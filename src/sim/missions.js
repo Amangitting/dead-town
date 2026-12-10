@@ -391,6 +391,11 @@ export class MissionDirector {
   #type(st) {
     const tw = this.roll?.twist || {};
     const r = this.g.rng.next();
+    // Animals: dogs come in packs, spiders and cats on their own. More of them as the night goes on.
+    const animal = this.g.rng.next();
+    if (animal < 0.09 + this.ai * 0.03 + (tw.dogs || 0)) return 'dog';
+    if (animal < 0.15 + this.ai * 0.05 + (tw.dogs || 0)) return 'spider';
+    if (animal < 0.20 + this.ai * 0.06 + (tw.dogs || 0)) return 'cat';
     const brute = (st?.brutes ? 0.15 : this.ai >= 1 ? 0.06 : 0.02) + (tw.brutes || 0);
     if (r < brute) return 'brute';
     if (r > 1 - (0.25 + this.ai * 0.12 + (tw.runners || 0))) return 'runner';

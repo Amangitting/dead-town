@@ -263,7 +263,10 @@ export class HostGame {
 
   spawnZombie(type, near) {
     const sp = this.#spawnPoint(near);
-    this.zombies.spawn(type, sp.x + this.rng.range(-2, 2), sp.z + this.rng.range(-2, 2));
+    const pack = type === 'dog' ? 3 : 1;                     // dogs hunt in packs
+    for (let i = 0; i < pack && (i === 0 || this.zombies.count < CFG.ZOMBIE.maxAlive); i++) {
+      this.zombies.spawn(type, sp.x + this.rng.range(-2, 2), sp.z + this.rng.range(-2, 2));
+    }
   }
 
   tick(dt) {

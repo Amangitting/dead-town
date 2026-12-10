@@ -146,6 +146,7 @@ export const TWISTS = [
   { key: 'normal', text: '' },
   { key: 'runners', text: 'Watch out: many fast zombies tonight.', runners: 0.3 },
   { key: 'brutes', text: 'Watch out: big, tough zombies tonight.', brutes: 0.08 },
+  { key: 'dogs', text: 'Watch out: packs of zombie dogs tonight. They are fast but weak.', dogs: 0.12 },
   { key: 'swarm', text: 'Watch out: more zombies than usual tonight.', count: 1.35 },
   { key: 'quiet', text: 'Fewer zombies tonight, but some are fast.', count: 0.75, runners: 0.15 },
 ];

@@ -103,7 +103,7 @@ export class EventPresenter {
       case 'died': {
         const type = ZOMBIE_TYPES[ev.type];
         // Rigged zombies play their own death clip; physics ragdolls are only drawn for block zombies.
-        if (!Assets.models.has('zombie')) g.ragdolls.spawn(ev, CFG.ZOMBIE_TYPES[type]?.scale ?? 1);
+        if (!Assets.models.has('zombie') && !CFG.ZOMBIE_TYPES[type]?.body) g.ragdolls.spawn(ev, CFG.ZOMBIE_TYPES[type]?.scale ?? 1);
         g.effects.blood([ev.x, ev.y + 0.4, ev.z], [ev.dx, 0, ev.dz], 14);
         if (ev.by) {
           const how = ev.how?.startsWith('throw:') ? ev.how.slice(6) : ev.how || 'shot';

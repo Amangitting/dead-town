@@ -67,7 +67,7 @@ export class ZombieHorde {
         zb.moving = 0;
         this.#move(zb, 0, 0, dt);
         if (zb.attackT <= 0 && !zb.windup) {           // start swinging (everyone sees it before it lands)
-          zb.attackT = Z.attackCooldown;
+          zb.attackT = zb.def.cd ?? Z.attackCooldown;
           zb.swing = Z.windup + 0.3;
           zb.windup = Z.windup;
           zb.victim = tgt.id;
@@ -94,8 +94,10 @@ export class ZombieHorde {
       }
       let mx = gx + sx * 0.35, mz = gz + sz * 0.35;
       if (zb.sideT > 0) { zb.sideT -= dt; mx += -gz * zb.sideDir * 1.2; mz += gx * zb.sideDir * 1.2; }
+      if (zb.def.zig && dist > 2.5) { const w = Math.sin((zb.zigT = (zb.zigT || 0) + dt * 5)) * 0.9; mx += -gz * w; mz += gx * w; }   // cats weave
       const ml = Math.hypot(mx, mz) || 1;
-      const speed = zb.def.speed * zb.speedJitter;
+      const lunge = zb.def.lunge && dist < 5 && !zb.goal ? zb.def.lunge : 1;   // spiders leap the last few metres
+      const speed = zb.def.speed * zb.speedJitter * lunge;
       const want = speed * dt;
       const moved = this.#move(zb, (mx / ml) * want, (mz / ml) * want, dt);
       zb.moving = moved / dt;

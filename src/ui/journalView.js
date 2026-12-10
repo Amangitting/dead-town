@@ -48,10 +48,10 @@ export class JournalView {
       + (ms.warn ? `<p class="warn">⚠ ${esc(ms.warn)}</p>` : '') + (ms.hint ? `<p class="hint">${esc(ms.hint)}</p>` : ''));
     if (routes.length) {
       const ways = routes.map((r) => {
-        const [name, step, pct, n, total] = r;
+        const [name, step, pct, n, total, how] = r;
         const on = this.tracked === name;
         return sec(`r:${name}`, `<b>${esc(name)}</b> <span class="j-pct">${n}/${total} · ${Math.round(pct * 100)}%</span>`,
-          `<p>Now: ${esc(step)}</p><div class="pb"><i style="width:${Math.round(pct * 100)}%"></i></div>`
+          `<p>Now: ${esc(step)}</p>${how ? `<p class="hint">💡 How: ${esc(how)}</p>` : ''}<div class="pb"><i style="width:${Math.round(pct * 100)}%"></i></div>`
           + `<button class="j-track${on ? ' on' : ''}" data-track="${on ? '' : esc(name)}">${on ? '✓ Showing on screen (tap to show all)' : '📍 Show only this way on screen'}</button>`);
       }).join('');
       html += `<div class="j-sub">${routes.length > 1 ? 'Ways to do it (any one finishes the act)' : 'Your way'}</div>${ways}`;
