@@ -25,6 +25,7 @@ import { ObjectiveView } from '../ui/objectiveView.js';
 import { JournalView } from '../ui/journalView.js';
 import { AimController } from './aimController.js';
 import { MarkerController } from './markerController.js';
+import { GameMenu } from '../ui/gameMenu.js';
 import { RouteView } from '../render/routeView.js';
 import { EventPresenter } from './eventPresenter.js';
 import { CarryController } from './carryController.js';
@@ -64,6 +65,7 @@ export class GameController {
     this.stage = new LobbyStage();
     this.results = new ResultsView(() => this.session.toLobby(), () => this.onLeave?.());
     this.deathPanel = new DeathPanel(() => this.onLeave?.());
+    this.menu = new GameMenu({ onLeave: () => this.onLeave?.(), isHost: () => !!this.session.isHost });
     this.street = buildLevelView(renderer.scene, level);
     this.views = new EntityViews(renderer.scene, renderer.camera);
     this.effects = new Effects(renderer.scene);
@@ -209,6 +211,7 @@ export class GameController {
     if (inp.bag) this.#toggleBag(!this.bag.open);
     if (inp.map) this.#toggleMap(!this.map.open);
     if (inp.journal) this.#toggleJournal(!this.journal.open);
+    if (inp.menu) this.menu.show(!this.menu.open);
 
     const still = { ...inp, forward: 0, right: 0, jump: false, sprint: false };
     // Reviving someone: you kneel and stay put until you let go (like a battlefield revive).

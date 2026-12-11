@@ -4,7 +4,7 @@
  */
 const PRESS_KEYS = {
   // 3 = gun on your back, 4 = grenade / molotov, N = map (G/X/M are already grab/melee/mute).
-  KeyR: 'reload', Digit3: 'holster', Digit4: 'throwable', KeyN: 'map', KeyJ: 'journal', Digit1: 'weapon1', Digit2: 'weapon2', KeyQ: 'swap', KeyC: 'crouch', KeyZ: 'prone',
+  KeyR: 'reload', Digit3: 'holster', Digit4: 'throwable', KeyN: 'map', KeyJ: 'journal', KeyP: 'menu', Digit1: 'weapon1', Digit2: 'weapon2', KeyQ: 'swap', KeyC: 'crouch', KeyZ: 'prone',
   KeyG: 'interact', KeyF: 'interact', Tab: 'bag', KeyI: 'bag', KeyH: 'heal', KeyX: 'melee', KeyT: 'tool', KeyB: 'emote', KeyM: 'mute', Enter: 'restart', Space: 'jump',
 };
 
@@ -76,7 +76,7 @@ export class Input {
       yaw: this.yaw,
       pitch: this.pitch,
     };
-    for (const a of ['reload', 'holster', 'throwable', 'map', 'journal', 'aim', 'weapon1', 'weapon2', 'swap', 'crouch', 'prone', 'interact', 'emote', 'mute', 'restart', 'bag', 'heal', 'melee', 'tool']) s[a] = p.has(a);
+    for (const a of ['reload', 'holster', 'throwable', 'map', 'journal', 'menu', 'aim', 'weapon1', 'weapon2', 'swap', 'crouch', 'prone', 'interact', 'emote', 'mute', 'restart', 'bag', 'heal', 'melee', 'tool']) s[a] = p.has(a);
     p.clear();
     return s;
   }

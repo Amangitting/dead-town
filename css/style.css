@@ -332,3 +332,14 @@ html.map-open #objective { display: none; }
 #gfx button { flex: 1; padding: 6px 4px; font-size: 12px; border-radius: 8px; border: 1px solid #555; background: #1c1f24; color: #ddd; }
 #gfx button.on { background: #f5c26b; color: #111; border-color: #f5c26b; font-weight: 700; }
 #gfx-hint { font-size: 11px; opacity: .75; margin-top: 3px; }
+#menu-btn { position: absolute; left: 16px; top: 16px; z-index: 8; width: 38px; height: 38px; border-radius: 10px; border: 1px solid #ffffff33; background: rgba(0,0,0,.55); color: #fff; font-size: 20px; pointer-events: auto; }
+#team { left: 64px; }
+html.touch #menu-btn { left: 8px; top: 8px; width: 34px; height: 34px; font-size: 18px; }
+html.touch #team { left: 50px; }
+#game-menu { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(0,0,0,.82); backdrop-filter: blur(3px); pointer-events: auto; }
+#game-menu[hidden] { display: none; }
+#game-menu .gm-box { display: flex; flex-direction: column; gap: 10px; min-width: 240px; padding: 18px; border-radius: 14px; background: #15181d; border: 1px solid #ffffff22; text-align: center; }
+#game-menu small { opacity: .7; margin-top: -6px; }
+#game-menu button { padding: 12px; border-radius: 10px; font-size: 16px; border: 1px solid #555; background: #23272e; color: #fff; }
+#game-menu button.primary { background: #f5c26b; color: #111; border-color: #f5c26b; font-weight: 700; }
+#menu-note { font-size: 12px; color: #ffb38a; min-height: 1em; }
