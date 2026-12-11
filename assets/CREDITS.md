@@ -9,3 +9,9 @@ All downloaded art is CC0 / public domain: free to use, including commercially, 
   - zombie.glb: https://poly.pizza/m/VlXjG0N8Eg
   - man.glb: https://poly.pizza/m/HMnuH5geEG
   - woman.glb: https://poly.pizza/m/9kF7eTDbhO
+
+## Realistic people (Mixamo, Adobe)
+`assets/models/chars/player_m.glb` (Swat Guy), `player_f.glb` (Kate), `zombie_cop.glb` (Copzombie),
+`zombie_girl.glb` (Zombiegirl), with Mixamo animations. Free Mixamo characters and animations, used
+inside this game under Adobe's Mixamo terms. Converted with `tools/mixamo-convert.html`
+(source FBX files are kept out of the repo). Loaded only on desktop and the phone "Sharp" setting.

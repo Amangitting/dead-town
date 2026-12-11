@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { clone as cloneSkinned } from '../../vendor/SkeletonUtils.js';
+import { QUALITY } from '../core/device.js';
 
 const TEXTURES = {
   brick: 'red_brick_03', plaster: 'plastered_wall_04', asphalt: 'asphalt_02', laminate: 'laminate_floor_02',
@@ -19,6 +20,12 @@ const MODELS = {
   sofa: 'furniture/Sofa_01/Sofa_01.gltf', chair: 'furniture/WoodenChair_01/WoodenChair_01.gltf',
   table: 'furniture/WoodenTable_01/WoodenTable_01.gltf', shelf: 'furniture/Shelf_01/Shelf_01.gltf',
   cabinet: 'furniture/drawer_cabinet/drawer_cabinet.gltf',
+};
+// Realistic people (Mixamo, converted by tools/mixamo-convert.html). Bigger downloads: only loaded when
+// the graphics setting asks for them (QUALITY.realChars).
+const REAL_MODELS = {
+  player_m: 'chars/player_m.glb', player_f: 'chars/player_f.glb',
+  zombie_cop: 'chars/zombie_cop.glb', zombie_girl: 'chars/zombie_girl.glb',
 };
 
 class AssetLibrary {
@@ -45,7 +52,22 @@ class AssetLibrary {
       .catch((e) => console.warn('asset failed', e))
       .finally(() => onProgress(++done, jobs.length))));
     this.ready = true;
+    if (QUALITY.realChars) await this.loadReal();
   }
+
+  /** Loads the realistic people (once). Characters made before they arrive keep the simple models. */
+  loadReal() {
+    if (!this.realLoading) {
+      const gltfLoader = new GLTFLoader();
+      this.realLoading = Promise.all(Object.entries(REAL_MODELS).map(([k, path]) => gltfLoader.loadAsync(`assets/models/${path}`)
+        .then((g) => this.models.set(k, g))
+        .catch((e) => console.warn('asset failed', e))));
+    }
+    return this.realLoading;
+  }
+
+  /** The first of the named models that is loaded and allowed by the graphics setting. */
+  pick(real, simple) { return QUALITY.realChars && this.models.has(real) ? real : simple; }
 
   /**
    * A tiling material from a photo texture. tile: metres per texture repeat (UVs must be in metres).

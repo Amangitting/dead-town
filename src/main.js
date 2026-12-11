@@ -42,7 +42,7 @@ if (IS_TOUCH) {
 // Browsers only allow sound after the first tap or click.
 addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
 const lobby = new LobbyUI();
-lobby.on('gfx', (name) => { applyGfx(name); renderer.applyQuality(); });
+lobby.on('gfx', (name) => { applyGfx(name); renderer.applyQuality(); if (QUALITY.realChars) Assets.loadReal(); });
 const squad = new SquadLobby();
 let app = null;   // { session, controller, voice, clock }
 
