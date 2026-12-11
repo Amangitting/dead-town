@@ -1,5 +1,6 @@
 /** Start screen: name, mic choice, create / join / solo. UI only (the squad lobby is ui/squadLobby.js). */
 import { Emitter } from '../core/emitter.js';
+import { IS_TOUCH, GFX, savedGfx } from '../core/device.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -22,6 +23,13 @@ export class LobbyUI extends Emitter {
     }
     const name = () => { const n = $('name').value.trim() || 'Survivor'; localStorage.setItem('deadtown-name', n); return n; };
     const opts = () => ({ name: name(), useMic: $('use-mic').checked });
+    // Graphics (phones only): heat and battery vs sharpness.
+    if (IS_TOUCH) {
+      $('gfx-row').hidden = false;
+      $('gfx').innerHTML = Object.entries(GFX).map(([k, p]) => `<button type="button" data-gfx="${k}">${p.label}</button>`).join('');
+      for (const b of document.querySelectorAll('#gfx button')) b.onclick = () => this.#setGfx(b.dataset.gfx);
+      this.#setGfx(savedGfx(), true);
+    }
     // Mode: solo (just you, bots optional), duo (room for 2) or squad (room for 4).
     this.mode = localStorage.getItem('deadtown-mode') || 'solo';
     for (const b of document.querySelectorAll('#mode button')) b.onclick = () => this.#setMode(b.dataset.mode);
@@ -32,6 +40,12 @@ export class LobbyUI extends Emitter {
     };
     $('btn-join').onclick = () => { const code = $('join-code').value.trim(); if (code.length === 5) this.emit('join', { ...opts(), code }); else this.status('Enter the 5-letter room code.', true); };
     $('join-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-join').click(); });
+  }
+
+  #setGfx(name, quiet = false) {
+    for (const b of document.querySelectorAll('#gfx button')) b.classList.toggle('on', b.dataset.gfx === name);
+    $('gfx-hint').textContent = GFX[name]?.hint || '';
+    if (!quiet) this.emit('gfx', name);
   }
 
   #setMode(mode) {

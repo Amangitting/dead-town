@@ -18,7 +18,7 @@ import { HUD } from './ui/hud.js';
 import { GameController } from './game/gameController.js';
 import { FixedClock } from './core/clock.js';
 import { CFG } from './config.js';
-import { IS_TOUCH, QUALITY } from './core/device.js';
+import { IS_TOUCH, QUALITY, applyGfx } from './core/device.js';
 import { TouchControls } from './input/touchControls.js';
 import { LayoutEditor } from './ui/layoutEditor.js';
 import { SquadLobby } from './ui/squadLobby.js';
@@ -42,6 +42,7 @@ if (IS_TOUCH) {
 // Browsers only allow sound after the first tap or click.
 addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
 const lobby = new LobbyUI();
+lobby.on('gfx', (name) => { applyGfx(name); renderer.applyQuality(); });
 const squad = new SquadLobby();
 let app = null;   // { session, controller, voice, clock }
 
@@ -89,6 +90,8 @@ function launch(session, world, voice) {
 
   let last = performance.now();
   const frame = (now) => {
+    // Phones: draw at most fpsCap frames a second, not the screen's 60-120 (keeps them cool).
+    if (QUALITY.fpsCap && now - last < 1000 / QUALITY.fpsCap - 3) { requestAnimationFrame(frame); return; }
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     clock.pump();

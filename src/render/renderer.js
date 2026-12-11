@@ -47,8 +47,14 @@ export class Renderer {
     this.lamps = [];
     this.lampT = 0;
 
-    this.#resize();
+    this.applyQuality();
     addEventListener('resize', () => this.#resize());
+  }
+
+  /** Re-read QUALITY (the Graphics setting changed): resolution and how many lamp lights are on. */
+  applyQuality() {
+    this.lampLights.forEach((l, i) => { l.visible = i < this.q.lampLights; });
+    this.#resize();
   }
 
   #resize() {
